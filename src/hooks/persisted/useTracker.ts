@@ -33,6 +33,7 @@ export const getTracker = (name: TrackerName) => {
   return trackers[name];
 };
 
+// Azit: used by useTrackedNovel (upstream removed it as unused).
 export const getAllTrackerNames = (): TrackerName[] => {
   return Object.keys(trackers) as TrackerName[];
 };
