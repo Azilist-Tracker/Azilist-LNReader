@@ -2,7 +2,6 @@ import React, { PropsWithChildren } from 'react';
 import {
   KeyboardAvoidingView,
   Modal as NativeModal,
-  Platform,
   Pressable,
   StyleProp,
   StyleSheet,
@@ -83,8 +82,9 @@ const DialogRoot = ({
           pointerEvents="box-none"
           style={styles.safeArea}
         >
+          {/* On Android too: a native modal is not resized by the keyboard, which then hid the buttons. */}
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior="padding"
             pointerEvents="box-none"
             style={styles.keyboardAvoidingView}
           >

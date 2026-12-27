@@ -254,6 +254,7 @@ Every change compared with LNReader, by area.
   - The list shows the new number in grey after the name: `(Ch. 3)`, or `(Ch. 2-4)` for a volume. The chapter keeps its name.
   - The number boxes have their own keyboard: digits, erase (hold to keep erasing), Next / Done, "-" and ".", whatever
     keyboard the phone uses. Back or a tap outside closes it first.
+  - Every other dialog with a text box (chapters read, score...) moves above the phone's keyboard, so Save stays visible.
   - Trackers get the last number given. **Remove chapter edition** goes back to the chapter's own number.
 - **Sort by chapter number**, in the list and as the default sort. It follows Chapter edition (a volume sorts by its
   first number), and so do next / previous and downloads ahead.
