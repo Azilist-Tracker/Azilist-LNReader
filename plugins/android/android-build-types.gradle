@@ -24,7 +24,7 @@ android {
         }
     }
 
-    // Azit: a blue icon tells it from an official LNReader on the home screen.
+    // Azilist: a blue icon tells it from an official LNReader on the home screen.
     sourceSets {
         release {
             res.srcDir "../../assets/android-icons/azit/res"
@@ -32,9 +32,10 @@ android {
     }
 
     buildTypes {
-        // Azit: the fork's release installs beside an official LNReader.
+        // Azilist: the fork's release installs beside an official LNReader.
         release {
             applicationIdSuffix ".azit"
+            versionNameSuffix " - beta 1"  // AZILIST_VERSION in src/services/Trackers/azilistVersion.ts
         }
 
         debug {

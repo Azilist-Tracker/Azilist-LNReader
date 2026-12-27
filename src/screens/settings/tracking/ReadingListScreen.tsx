@@ -36,7 +36,7 @@ import TrackerTabs from './TrackerTabs';
 type TrackerList = {
   entries: ReadingEntry[];
   outdated?: boolean;
-  /** The tracker the entries are from: another Azit site when the main one is away. */
+  /** The tracker the entries are from: another Azilist site when the main one is away. */
   from?: TrackerName;
   error?: string;
 };
@@ -49,7 +49,7 @@ const ReadingListScreen = ({ navigation }: ReadingListScreenProps) => {
     (Object.keys(getTrackerAuths()) as TrackerName[]).filter(
       name =>
         getTracker(name).getReadingList &&
-        // Of the Azit sites, the main one.
+        // Of the Azilist sites, the main one.
         (!isAzit(name) || name === getAzitNames()[0]),
     ),
   );

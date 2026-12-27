@@ -130,7 +130,7 @@ export const useTrackedNovel = (novelId: number | 'NO_ID') => {
 
   /**
    * A chapter was read: every tracker the novel is linked to follows (a novel
-   * Azit already has links itself first).
+   * Azilist already has links itself first).
    */
   const updateAllTrackedNovels = useCallback(
     ({ progress }: { progress: number }) =>

@@ -1,5 +1,5 @@
 /**
- * Several Azit sites, with the real tracker code and two made-up sites: the
+ * Several Azilist sites, with the real tracker code and two made-up sites: the
  * same titles have different ids on each.
  */
 import { getMMKVObject, MMKVStorage, setMMKVObject } from '@utils/mmkv/mmkv';
@@ -226,7 +226,7 @@ describe('the site linked before', () => {
     expect(getAzitSites()).toMatchObject([
       { name: 'Azit', label: HOME, isOn: true, isMain: true },
     ]);
-    expect(getTrackerLabel('Azit')).toBe('Azit');
+    expect(getTrackerLabel('Azit')).toBe('Azilist');
 
     home.state = undefined;
     await addSite(FRIEND, 'friend-token');
@@ -360,7 +360,7 @@ describe('two sites', () => {
     expect(home.writes).toHaveLength(1);
     expect(showToast).toHaveBeenCalledTimes(1);
     expect(showToast).toHaveBeenCalledWith(
-      expect.stringContaining(`Azit (${FRIEND}): `),
+      expect.stringContaining(`Azilist (${FRIEND}): `),
     );
   });
 
@@ -392,7 +392,7 @@ describe('two sites', () => {
       'Azit',
       'Kitsu',
     ]);
-    expect(getTrackerLabel(other)).toBe('Azit (Friend)');
+    expect(getTrackerLabel(other)).toBe('Azilist (Friend)');
     renameSite(other, '');
     expect(labels()[0]).toBe(FRIEND);
   });
@@ -472,8 +472,8 @@ describe('two sites', () => {
     const data = { fromAniList: true, unlinkAniList: true };
     const report = await linkLibraryToAzit(data, jest.fn());
     expect(report.sites).toMatchObject([
-      { name: `Azit (${HOME})`, linked: 0, failed: { length: 3 } },
-      { name: `Azit (${FRIEND})`, linked: 5, failed: [] },
+      { name: `Azilist (${HOME})`, linked: 0, failed: { length: 3 } },
+      { name: `Azilist (${FRIEND})`, linked: 5, failed: [] },
     ]);
     expect(getLink(1, 'AniList')).toBeDefined();
 

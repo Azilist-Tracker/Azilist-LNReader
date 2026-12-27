@@ -36,7 +36,7 @@ export interface TrackScoreDialogProps extends BaseDialogProps {
 export interface TrackSearchDialogProps extends BaseDialogProps {
   tracker: TrackerMetadata;
   novelName: string;
-  /** The novel being linked (Azit: "Create in Azit" fills the new title from it). */
+  /** The novel being linked (Azilist: "Create in Azilist" fills the new title from it). */
   novel?: NovelInfo;
   onTrackNovel: (
     tracker: TrackerMetadata,
@@ -45,7 +45,7 @@ export interface TrackSearchDialogProps extends BaseDialogProps {
 }
 
 export interface AddTrackingCardProps {
-  /** The Azit site it is for, when several are linked. */
+  /** The Azilist site it is for, when several are linked. */
   siteLabel?: string;
   icon: ImageSourcePropType;
   onPress: () => void;

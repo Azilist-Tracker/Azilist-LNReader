@@ -251,7 +251,7 @@ const TrackSheet: React.FC<TrackSheetProps> = ({
     const trackerCount = authenticatedTrackers.length;
     if (trackerCount === 0) return [130];
 
-    // Azit's card has a third row (volumes and dates).
+    // Azilist's card has a third row (volumes and dates).
     const totalHeight = authenticatedTrackers.reduce(
       (height, { name }) =>
         height + (!isTrackedOn(name) ? 90 : isAzit(name) ? 210 : 150),

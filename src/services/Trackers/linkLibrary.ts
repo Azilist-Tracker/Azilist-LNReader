@@ -1,6 +1,6 @@
 /**
- * Links the novels of the library to the titles Azit has for them, one at a
- * time on each site. Linking only: nothing is created nor changed in Azit or
+ * Links the novels of the library to the titles Azilist has for them, one at a
+ * time on each site. Linking only: nothing is created nor changed in Azilist or
  * on AniList.
  */
 import { getLibraryNovelsFromDb } from '@database/queries/LibraryQueries';
@@ -16,14 +16,14 @@ import type { AzitName } from './index';
 import { getAzitNames, isLinked } from './trackLinks';
 import { findInAzit, isOffline, unlinkNovel } from './trackSync';
 
-/** Azit is a small server: a library is not thrown at it at once. */
+/** Azilist is a small server: a library is not thrown at it at once. */
 const PAUSE_MS = 750;
 export const LINK_REPORT_KEY = 'AZIT_LINK_REPORT';
 
 type NamedNovel = { id: number; name: string };
 type SiteReport = {
   linked: number;
-  /** Novels Azit does not have, and those it could not be asked about. */
+  /** Novels Azilist does not have, and those it could not be asked about. */
   missing: NamedNovel[];
   failed: NamedNovel[];
 };
@@ -114,7 +114,7 @@ export const linkLibraryToAzit = async (
         report.failed.push({ id, name: novel.name });
         unanswered = isOffline(error) ? unanswered + 1 : 0;
         if (unanswered >= 3) {
-          // Azit is off: running it again goes on from here.
+          // Azilist is off: running it again goes on from here.
           done += novels.length - index - 1;
           throw error;
         }

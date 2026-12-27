@@ -41,7 +41,7 @@ export const getReadingList = async (
 };
 
 /**
- * The list a tab shows, and the tracker its ids are from. For Azit it is the
+ * The list a tab shows, and the tracker its ids are from. For Azilist it is the
  * main site's, else the one of the next site that can be reached.
  */
 export const getShownList = async (

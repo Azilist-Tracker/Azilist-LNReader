@@ -1,5 +1,5 @@
 /**
- * Azit: what is kept about a chapter besides what its source says. The number
+ * Azilist: what is kept about a chapter besides what its source says. The number
  * read in its name, whether it is hidden (by hand, or as the copy of another
  * chapter), and its chapter edition. Kept as marks on the chapter rows, so
  * every list, count and next/previous lookup follows the same rule.

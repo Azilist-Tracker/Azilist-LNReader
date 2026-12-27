@@ -102,11 +102,11 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
       } else if (credentialLoginTracker === 'Kitsu') {
         auth = await kitsuAuth(username, password);
       } else if (credentialLoginTracker === 'Azit') {
-        // The site's address and a device token (Azit -> Settings -> Devices, type LNReader).
+        // The site's address and a device token (Azilist -> Settings -> Devices, type LNReader).
         const site = await addSite(username, password);
         hideCredentialLogin();
-        showToast(getString('trackingScreen.loggedIn', { name: 'Azit' }));
-        // The novels Azit already has link themselves, in the background.
+        showToast(getString('trackingScreen.loggedIn', { name: 'Azilist' }));
+        // The novels Azilist already has link themselves, in the background.
         backgroundTasks.enqueue({
           name: 'LINK_AZIT',
           data: { fromAniList: false, unlinkAniList: false, site },
@@ -211,7 +211,7 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
               theme={theme}
             />
             <List.Item
-              title="Azit Tracker"
+              title="Azilist"
               description={
                 azitSites.length > 1
                   ? getString('azit.sites.count', {

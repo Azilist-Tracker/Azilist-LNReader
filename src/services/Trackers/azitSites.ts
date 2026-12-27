@@ -1,5 +1,5 @@
 /**
- * The linked Azit sites. Each one is a login of its own in `TRACKERS`, next to
+ * The linked Azilist sites. Each one is a login of its own in `TRACKERS`, next to
  * the other trackers: the order of its keys is the user's order, and the first
  * site turned on is the main one, whose data the app shows.
  *
@@ -59,7 +59,7 @@ const isSameSite = (a: SiteId, b: SiteId) =>
     : comparableAddress(a.server) === comparableAddress(b.server);
 
 const labelOf = (meta: Partial<AzitAuthMeta> | undefined) =>
-  meta?.label || comparableAddress(meta?.server ?? '') || 'Azit';
+  meta?.label || comparableAddress(meta?.server ?? '') || 'Azilist';
 
 export const getAzitSites = (): AzitSite[] => {
   const [main] = getAzitNames();
@@ -78,7 +78,7 @@ export const getAzitSites = (): AzitSite[] => {
   );
 };
 
-/** How a tracker is called on screen: an Azit site has its name once there are several. */
+/** How a tracker is called on screen: an Azilist site has its name once there are several. */
 export const getTrackerLabel = (name: TrackerName): string => {
   if (!isAzit(name)) {
     return name;
@@ -86,10 +86,10 @@ export const getTrackerLabel = (name: TrackerName): string => {
   const sites = getAzitSites();
   const site = sites.find(item => item.name === name);
   if (site) {
-    return sites.length > 1 ? `Azit (${site.label})` : 'Azit';
+    return sites.length > 1 ? `Azilist (${site.label})` : 'Azilist';
   }
   const past = readPast()[name];
-  return past && sites.length ? `Azit (${labelOf(past)})` : 'Azit';
+  return past && sites.length ? `Azilist (${labelOf(past)})` : 'Azilist';
 };
 
 const refuseTwice = (
@@ -258,7 +258,7 @@ export const disconnectSite = (name: AzitName) => {
 };
 
 /**
- * Asks the sites linked before Azit gave its id for it. One that turns out to
+ * Asks the sites linked before Azilist gave its id for it. One that turns out to
  * be another one's second address is turned off: each site is used once.
  */
 export const completeSites = async (): Promise<void> => {

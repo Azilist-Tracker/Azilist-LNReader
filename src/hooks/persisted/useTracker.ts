@@ -31,7 +31,7 @@ const trackers: Partial<Record<TrackerName, Tracker>> = {
 };
 
 export const getTracker = (name: TrackerName) => {
-  // Azit: every linked site is the same tracker with its own login.
+  // Azilist: every linked site is the same tracker with its own login.
   return trackers[isAzit(name) ? 'Azit' : name]!;
 };
 
@@ -40,7 +40,7 @@ export function useTracker() {
     useMMKVObject<TrackerMetadata>(OLD_TRACKER_KEY);
   const [authenticatedTrackers, setAuthenticatedTrackers] =
     useMMKVObject<Partial<Record<TrackerName, TrackerMetadata>>>(TRACKERS);
-  // Azit: a site turned off is not used, but its login stays.
+  // Azilist: a site turned off is not used, but its login stays.
   const usedTrackers = useMemo(
     () => withoutOffSites(authenticatedTrackers ?? {}),
     [authenticatedTrackers],

@@ -1,5 +1,5 @@
 /**
- * Azit: chapters hidden by hand, as the copy of another one or for their group
+ * Azilist: chapters hidden by hand, as the copy of another one or for their group
  * don't count, so the badges match what the list shows.
  */
 export const VISIBLE_CHAPTER =

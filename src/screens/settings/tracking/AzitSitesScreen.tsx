@@ -52,7 +52,7 @@ const describe = (site: AzitSite, isOnlyOne: boolean) => {
     .join(' • ');
 };
 
-/** The linked Azit sites: which ones are used, and in which order. */
+/** The linked Azilist sites: which ones are used, and in which order. */
 const AzitSitesScreen = ({ navigation }: AzitSitesScreenProps) => {
   const theme = useTheme();
   const [sites, setSites] = useState(getAzitSites);
@@ -140,14 +140,16 @@ const AzitSitesScreen = ({ navigation }: AzitSitesScreenProps) => {
         {adding ? (
           <TrackerLoginDialog
             visible
-            trackerName="Azit"
+            trackerName="Azilist"
             usernameLabel={getString('azit.serverLabel')}
             passwordLabel={getString('azit.tokenLabel')}
             onDismiss={() => setAdding(false)}
             onSubmit={async (server, token) => {
               const name = await addSite(server, token);
               setAdding(false);
-              showToast(getString('trackingScreen.loggedIn', { name: 'Azit' }));
+              showToast(
+                getString('trackingScreen.loggedIn', { name: 'Azilist' }),
+              );
               backgroundTasks.enqueue({
                 name: 'LINK_AZIT',
                 data: { fromAniList: false, unlinkAniList: false, site: name },

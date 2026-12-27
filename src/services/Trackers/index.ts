@@ -5,7 +5,7 @@ export type TrackerName =
   | 'Kitsu'
   | AzitName;
 /**
- * Every Azit site is a tracker of its own, so its links, waiting list and
+ * Every Azilist site is a tracker of its own, so its links, waiting list and
  * errors are its own too. The first one linked is `Azit`, the next ones
  * `Azit-<id of the site>` (see `azitSites.ts`).
  */
@@ -48,7 +48,7 @@ export type SearchResult = {
 };
 
 export type UserListEntry = {
-  /** The tracker's ID, when linking changed it (a title just created in Azit) */
+  /** The tracker's ID, when linking changed it (a title just created in Azilist) */
   id?: number | string;
   /** The user's current reading status */
   status: UserListStatus;
@@ -63,7 +63,7 @@ export type UserListEntry = {
   volume?: number;
   /** The entry's number of chapters in all */
   totalChapters?: number;
-  /** Its AniList id, when the tracker knows it (Azit) */
+  /** Its AniList id, when the tracker knows it (Azilist) */
   anilistId?: number;
 };
 

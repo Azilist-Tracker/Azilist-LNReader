@@ -10,7 +10,7 @@ interface TrackerLoginDialogProps {
   onSubmit: (username: string, password: string) => Promise<void>;
   usernameLabel?: string;
   passwordLabel?: string;
-  /** Azit: changing the address of a linked site can keep its token. */
+  /** Azilist: changing the address of a linked site can keep its token. */
   initialUsername?: string;
   passwordOptional?: boolean;
 }

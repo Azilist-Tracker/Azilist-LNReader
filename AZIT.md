@@ -1,17 +1,17 @@
-# Azit Tracker for LNReader
+# Azilist for LNReader
 
-This fork of [LNReader](https://github.com/lnreader/lnreader) adds an **Azit** tracker: the novels you read are
-recorded in your own self-hosted Azit Tracker, the same way LNReader already updates AniList or MyAnimeList. It also
-brings over what the [Komikku fork](https://github.com/AZIT-Tracker/Azit-Tracker-Komikku) has for chapters, downloads
+This fork of [LNReader](https://github.com/lnreader/lnreader) adds an **Azilist** tracker: the novels you read are
+recorded in your own self-hosted Azilist, the same way LNReader already updates AniList or MyAnimeList. It also
+brings over what the [Komikku fork](https://github.com/Azilist-Tracker/Azilist-Komikku) has for chapters, downloads
 and trackers, adapted to novels.
 
 Every change is listed in [Everything this fork adds](#everything-this-fork-adds) at the end. The sections before it
 explain how the tracker works.
 
-- Branch: `azit-tracker`, the default one (remote `origin` = AZIT-Tracker/Azit-Tracker-lnreader). Upstream LNReader is
+- Branch: `azilist`, the default one (remote `origin` = Azilist-Tracker/Azilist-LNReader). Upstream LNReader is
   the `upstream` remote: `git fetch upstream && git merge upstream/master`.
 - Code: mostly `src/services/Trackers/` (see [Extending](#extending)). Many of the edits to LNReader's own files carry
-  an `Azit:` comment; `git diff upstream/master` shows them all.
+  an `Azilist:` comment; `git diff upstream/master` shows them all.
 
 ## Build and install
 
@@ -45,21 +45,21 @@ The APK is `android/app/build/outputs/apk/release/app-release.apk`, one file for
 
 ## Log in
 
-1. In Azit, open **Settings → Devices & scrobbler** and create a device token for **LNReader**. Copy it: it starts
+1. In Azilist, open **Settings → Devices & scrobbler** and create a device token for **LNReader**. Copy it: it starts
    with `azd_` and is shown only once.
-2. In LNReader, open **More → Settings → Tracking → Azit Tracker** and enter:
+2. In LNReader, open **More → Settings → Tracking → Azilist** and enter:
    - **Server address**: the address the phone can reach, for example `http://192.168.1.10:8080` (`http://` is added
      if you leave it out). `localhost` won't work, because on the phone it means the phone itself.
    - **Device token**: the `azd_…` token.
-3. LNReader checks both with `GET /api/devices/me` before saving them. The library novels Azit already has are then
+3. LNReader checks both with `GET /api/devices/me` before saving them. The library novels Azilist already has are then
    linked in the background.
 
-The token is kept in the app's storage, like the logins of the other trackers. It does not expire: revoke it in Azit
+The token is kept in the app's storage, like the logins of the other trackers. It does not expire: revoke it in Azilist
 to log the phone out.
 
-## Several Azit sites
+## Several Azilist sites
 
-Once a site is linked, **Azit Tracker** in Settings → Tracking opens the **Azit sites** screen. **Link another Azit
+Once a site is linked, **Azilist** in Settings → Tracking opens the **Azilist sites** screen. **Link another Azilist
 site** asks for the same two things, an address and a token of that site. There is no limit. Tap a site to:
 
 - **test** it: the account its token belongs to, or why it does not work;
@@ -76,50 +76,50 @@ The switch turns a site off: nothing is sent to it nor read from it, and its log
   list** shows its list. When it can't be reached, or does not have the novel, the next one is used.
 - **Linking a novel**: the tracking sheet has a card for each site. Once a novel is linked on one, the others look for
   it by themselves if they have it in their library, by the AniList id one site knows first. That title also comes
-  first in the search. **Create in Azit** creates on the site of the card, after its own preview.
+  first in the search. **Create in Azilist** creates on the site of the card, after its own preview.
 - **A change made by hand on a card** (status, score, dates...) stays on that card's site, like for any other tracker.
 - **The same site can't be linked twice**, whatever its address (home IP, domain...): `GET /api/devices/me` gives the
-  site's own id (`instance_id`). An Azit too old to give it is compared by address, and asked again when the app
+  site's own id (`instance_id`). An Azilist too old to give it is compared by address, and asked again when the app
   starts. If two linked addresses turn out to be one site, the second is turned off.
 
 With one site, everything else looks as if there could only be one.
 
-**Novels only.** Every request says it comes from LNReader (`X-Azit-App: lnreader`), and Azit then keeps it to novels,
+**Novels only.** Every request says it comes from LNReader (`X-Azit-App: lnreader`), and Azilist then keeps it to novels,
 light novels and web novels. Komikku is kept to manga and comics, so the two apps never change each other's titles.
 
 ## Linking a novel
 
-**Automatic linking only links.** It finds the title in your Azit library, by AniList id, then page address, then
+**Automatic linking only links.** It finds the title in your Azilist library, by AniList id, then page address, then
 names, and reads its state into the app. A title that is not in your library there is skipped, never created or added.
 
 - **After logging in**, and with **Link the library now** (Settings → Tracking): every library novel not linked yet,
   one at a time in the background. **Last run** keeps the result: how many were linked, not found and failed, with the
   names of the last two. Novels already linked are skipped, so running it again goes on where it stopped.
 - **When a library novel is opened, or a chapter is read**: the novel is linked first if it was not. The setting is
-  **Link novels already in Azit by themselves**, on by default.
+  **Link novels already in Azilist by themselves**, on by default.
 - **Migrate from AniList** (Settings → Tracking, shown once a novel is linked to AniList): the same, for the novels
   linked to AniList only. You can choose to unlink AniList afterwards, for those that got linked. That only removes the
   link in this app: nothing changes on AniList.
-- **By hand**: the novel's tracking button → **Add tracking**. The search looks through Azit's novels and shows their
-  covers, and says which ones are in your Azit library and their status. Picking one links to it, and adds it to your Azit library if it was not there.
+- **By hand**: the novel's tracking button → **Add tracking**. The search looks through Azilist's novels and shows their
+  covers, and says which ones are in your Azilist library and their status. Picking one links to it, and adds it to your Azilist library if it was not there.
 - **To another title**: tap the title on the card and search again. What still waited to be sent for the old title is
   dropped.
-- **Create in Azit**: always the last search result, for a title Azit doesn't have (next section).
+- **Create in Azilist**: always the last search result, for a title Azilist doesn't have (next section).
 
 Two screens in Settings → Tracking help with the rest, for every tracker:
 
 - **Unlinked entries**: the library novels each tracker does not follow, one tab per tracker. Tap one to open it.
-- **Add from reading list**: the other way round, what you are reading on Azit, AniList or MyAnimeList that no library
+- **Add from reading list**: the other way round, what you are reading on Azilist, AniList or MyAnimeList that no library
   novel is linked to. Tap one to search it in your sources: the next novel you add to the library is linked to it. A
   list is kept for 6 hours (the refresh button asks again), and an older one still serves when the tracker can't be
   reached.
 
-## Create in Azit
+## Create in Azilist
 
-This is the only way LNReader creates a title. The app reads the novel's own page, Azit says what it would make of it,
+This is the only way LNReader creates a title. The app reads the novel's own page, Azilist says what it would make of it,
 and a full-screen form shows that before anything is saved. Everything in it can be edited:
 
-- **Titles Azit already has** come first: the one with the same page, AniList id or name ("Azit seems to have it
+- **Titles Azilist already has** come first: the one with the same page, AniList id or name ("Azilist seems to have it
   already"), then those with a very close name ("Is it one of these?"), each with its type and whether it is in your library. **Link this one** links the
   novel instead of creating. Nothing is linked on its own, and you can always create a new title. Changing the name
   looks again.
@@ -134,36 +134,36 @@ and a full-screen form shows that before anything is saved. Everything in it can
   cancelled, not yet released). The app's details win, the page fills what it lacks. The total is only filled from the
   app's chapters when the source says the novel is finished.
 
-**The cover is uploaded as a file.** The app downloads it with the site's own headers and sends it to Azit, since sites
-often refuse Azit's own download. A file that is not a picture is never sent. If it can't be read, Azit tries the
+**The cover is uploaded as a file.** The app downloads it with the site's own headers and sends it to Azilist, since sites
+often refuse Azilist's own download. A file that is not a picture is never sent. If it can't be read, Azilist tries the
 address itself, and a message says so when the title ends up without a cover.
 
-**Linking to a title that has no cover gives it this one.** A cover Azit already has is never replaced.
+**Linking to a title that has no cover gives it this one.** A cover Azilist already has is never replaced.
 
 The new title also gets the novel's page (labelled with the source's name) and the AniList id, and is added to your
-Azit library with the entry shown in the form. "Link this one" sends that entry too, but never lowers the chapters
-Azit already has.
+Azilist library with the entry shown in the form. "Link this one" sends that entry too, but never lowers the chapters
+Azilist already has.
 
 ## What is synced
 
-| LNReader                                             | Azit                                                                                                                                                                                                                                                     |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Finding a novel to link it                           | `POST /api/tracking/lookup` (read only)                                                                                                                                                                                                                  |
-| Reading a chapter / marking chapters read            | `POST /api/tracking/progress` with `media_id`, `chapter`, `status` and `only_forward: true`, plus the page of the chapter (when read in the reader), the page of the novel and the source's name. Azit keeps the last page read as the title's shortcut. |
-| Chapters that waited                                 | `POST /api/tracking/progress/batch`: all of them in one request, each answered on its own                                                                                                                                                                |
-| Edits in the tracking sheet                          | `POST /api/tracking/progress` with `only_forward: false` and only the fields you changed                                                                                                                                                                 |
-| Refresh, opening a novel, linking by hand            | `GET /api/tracking/entry/{media_id}`                                                                                                                                                                                                                     |
-| Remove, with "Also remove it from your Azit library" | `DELETE /api/tracking/entry/{media_id}`: it leaves the library, the title stays in Azit                                                                                                                                                                  |
-| Add from reading list                                | `GET /api/tracking/reading/novels` (an LNReader or "any app" token only)                                                                                                                                                                                 |
-| Create in Azit                                       | `POST /api/tracking/page/preview` (nothing saved), `/images` (the cover), `/page/create`                                                                                                                                                                 |
+| LNReader                                                | Azilist                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Finding a novel to link it                              | `POST /api/tracking/lookup` (read only)                                                                                                                                                                                                                     |
+| Reading a chapter / marking chapters read               | `POST /api/tracking/progress` with `media_id`, `chapter`, `status` and `only_forward: true`, plus the page of the chapter (when read in the reader), the page of the novel and the source's name. Azilist keeps the last page read as the title's shortcut. |
+| Chapters that waited                                    | `POST /api/tracking/progress/batch`: all of them in one request, each answered on its own                                                                                                                                                                   |
+| Edits in the tracking sheet                             | `POST /api/tracking/progress` with `only_forward: false` and only the fields you changed                                                                                                                                                                    |
+| Refresh, opening a novel, linking by hand               | `GET /api/tracking/entry/{media_id}`                                                                                                                                                                                                                        |
+| Remove, with "Also remove it from your Azilist library" | `DELETE /api/tracking/entry/{media_id}`: it leaves the library, the title stays in Azilist                                                                                                                                                                  |
+| Add from reading list                                   | `GET /api/tracking/reading/novels` (an LNReader or "any app" token only)                                                                                                                                                                                    |
+| Create in Azilist                                       | `POST /api/tracking/page/preview` (nothing saved), `/images` (the cover), `/page/create`                                                                                                                                                                    |
 
 - **Statuses**: reading → `current`, completed → `completed`, on hold → `paused`, dropped → `dropped`, plan to read →
   `planning`, re-reading → `repeating`.
 - **Score**: shown 0.0-10.0, sent as 0-100. **Dates**: `YYYY-MM-DD`.
-- **Paused**: when **Pause tracking from devices** is on in Azit (Settings → Devices), every write is refused
+- **Paused**: when **Pause tracking from devices** is on in Azilist (Settings → Devices), every write is refused
   (HTTP 423). LNReader says so, and the chapters read wait until it is off.
 
-### When it happens (every tracker, not only Azit)
+### When it happens (every tracker, not only Azilist)
 
 - **A chapter read** goes to every linked tracker that is behind; one that is ahead is never lowered. The number is the
   chapter's edition, else the one in its name, else its source's. Nothing is sent in incognito mode.
@@ -183,8 +183,8 @@ Azit already has.
 
 ### The card in the tracking sheet
 
-Every tracker's card has a refresh button and a remove button, which asks first; for Azit it can also remove the entry
-from your Azit library. Azit, AniList and MyAnimeList cards open the title's page (button or logo). Azit's card also
+Every tracker's card has a refresh button and a remove button, which asks first; for Azilist it can also remove the entry
+from your Azilist library. Azilist, AniList and MyAnimeList cards open the title's page (button or logo). Azilist's card also
 shows the title's cover, and edits the volumes read and the start and finish dates.
 
 ## Settings
@@ -192,7 +192,7 @@ shows the title's cover, and edits the volumes read and the start and finish dat
 Each kind of setting has its own titled group, set apart by a line.
 
 **Settings → Tracking**, once logged in to a tracker (groups: Progress, When a tracker can't be reached, Your library
-and your trackers, Azit Tracker: linking novels):
+and your trackers, Azilist: linking novels):
 
 | Setting                                                | What it does                                                                            |
 | ------------------------------------------------------ | --------------------------------------------------------------------------------------- |
@@ -201,8 +201,8 @@ and your trackers, Azit Tracker: linking novels):
 | Waiting to be sent                                     | The updates a tracker could not receive yet, and a button to retry                      |
 | Unlinked entries                                       | The library novels each tracker does not follow                                         |
 | Add from reading list                                  | What you are reading on a tracker and don't have in the library                         |
-| Link novels already in Azit by themselves              | Links when a library novel is opened or read (on by default, Azit only)                 |
-| Link the library now / Migrate from AniList / Last run | Linking in one go, and its result (Azit only)                                           |
+| Link novels already in Azilist by themselves           | Links when a library novel is opened or read (on by default, Azilist only)              |
+| Link the library now / Migrate from AniList / Last run | Linking in one go, and its result (Azilist only)                                        |
 
 **Settings → Library** (groups: Download while reading, Delete downloads):
 
@@ -217,15 +217,15 @@ and your trackers, Azit Tracker: linking novels):
 
 ## Extending
 
-- **The Azit sites**: `azitSites.ts`. Each one is a tracker of its own: the first one linked is named `Azit`, as before
-  there could be several, and the next ones `Azit-<instance_id>`. So the links
+- **The Azilist sites**: `azitSites.ts`. Each one is a tracker of its own: the first one linked is named `Azilist`, as before
+  there could be several, and the next ones `Azilist-<instance_id>`. So the links
   (`TRACKED_NOVEL_PREFIX_<novel>_<tracker>`), the waiting list and the reading lists are kept per site without any
   change to what was stored, and older backups still restore. The order of the keys in `TRACKERS` is the user's order.
   A name is never given to another site (`AZIT_PAST_SITES` remembers those disconnected). Use `isAzit(name)` instead
-  of comparing with `'Azit'`, `getAzitNames()` for the sites that are on (main first), and `getTrackerLabel(name)` for
+  of comparing with `'Azilist'`, `getAzitNames()` for the sites that are on (main first), and `getTrackerLabel(name)` for
   what is shown.
-- **Azit's API**: `src/services/Trackers/azit.ts`; the creation: `azitCreate.ts`. The server side is
-  `app/routers/tracking.py` in Azit's backend.
+- **Azilist's API**: `src/services/Trackers/azit.ts`; the creation: `azitCreate.ts`. The server side is
+  `app/routers/tracking.py` in Azilist's backend.
 - **What is sent when**, the waiting list, the sync: `trackSync.ts`, for every tracker. The links and the tracking
   settings, kept in MMKV: `trackLinks.ts`. Linking the library: `linkLibrary.ts` (background task `LINK_AZIT`). Reading
   lists: `readingList.ts`. All in `src/services/Trackers/`.
@@ -249,13 +249,13 @@ and your trackers, Azit Tracker: linking novels):
 
 Every change compared with LNReader, by area.
 
-### Azit Tracker
+### Azilist
 
 - **The tracker**: log in with a device token, link a novel (after logging in, when it is opened or read, by hand, from
-  a reading list), sync of chapters, status, score, volumes and dates, refresh, remove, open in Azit.
-- **Create in Azit** with an editable form, the titles Azit already has offered first, and the cover uploaded as a file.
+  a reading list), sync of chapters, status, score, volumes and dates, refresh, remove, open in Azilist.
+- **Create in Azilist** with an editable form, the titles Azilist already has offered first, and the cover uploaded as a file.
 - **Link the library now** and **Migrate from AniList**, in the background, with the result of the last run.
-- **Several Azit sites** at once, each with its own account, links and waiting updates.
+- **Several Azilist sites** at once, each with its own account, links and waiting updates.
 - **Novels only**: LNReader and Komikku never touch each other's titles.
 
 ### Every tracker
@@ -265,7 +265,7 @@ Every change compared with LNReader, by area.
 - **Progress both ways**: opening a novel marks the chapters read elsewhere and sends the missing ones.
 - **Marking chapters read** updates the trackers, not only reading them.
 - **Finished novels complete the entry**, and chapters set back by hand reopen it.
-- **Unlinked entries** and **Add from reading list** (Azit, AniList and MyAnimeList; novels only).
+- **Unlinked entries** and **Add from reading list** (Azilist, AniList and MyAnimeList; novels only).
 - **The card** has refresh, open and remove (which asks first).
 - **A status or score changed alone keeps the rest of the entry**: LNReader sent chapter 0 with it.
 - **Errors are shown**: a link or an update that a tracker refuses says why, where nothing happened before. The search
@@ -315,7 +315,7 @@ Every change compared with LNReader, by area.
 ### App
 
 - **Its own app id** (`.azit`) and a **blue icon**, so it installs next to a normal LNReader and is told apart from it.
-- Kept up to date with LNReader (`upstream/master` merged into `azit-tracker`).
+- Kept up to date with LNReader (`upstream/master` merged into `azilist`).
 
 ### Left out on purpose
 

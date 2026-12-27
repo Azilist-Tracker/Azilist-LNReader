@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet } from 'react-native';
 import * as Linking from 'expo-linking';
 import { version } from '../../../package.json';
 
+import { AZILIST_VERSION } from '@services/Trackers/azilistVersion';
 import { getString } from '@i18n/translations';
 import { setStringAsync } from 'expo-clipboard';
 import { useTheme } from '@hooks/persisted';
@@ -14,21 +15,22 @@ import Config from '@env';
 const GIT_HASH = Config.GIT_HASH;
 const RELEASE_DATE = Config.RELEASE_DATE;
 const BUILD_TYPE = Config.BUILD_TYPE;
+const shownVersion = `${version} - ${AZILIST_VERSION}`;
 
 const AboutScreen = ({ navigation }: AboutScreenProps) => {
   const theme = useTheme();
 
   function getBuildName() {
     if (!GIT_HASH || !RELEASE_DATE || !BUILD_TYPE) {
-      return `Custom build ${version}`;
+      return `Custom build ${shownVersion}`;
     } else {
       const localDateTime = isNaN(Number(RELEASE_DATE))
         ? RELEASE_DATE
         : new Date(Number(RELEASE_DATE)).toLocaleString();
       if (BUILD_TYPE === 'Release') {
-        return `${BUILD_TYPE} ${version} (${localDateTime})`;
+        return `${BUILD_TYPE} ${shownVersion} (${localDateTime})`;
       }
-      return `${BUILD_TYPE} ${version} (${localDateTime}) Commit: ${GIT_HASH}`;
+      return `${BUILD_TYPE} ${shownVersion} (${localDateTime}) Commit: ${GIT_HASH}`;
     }
   }
   return (

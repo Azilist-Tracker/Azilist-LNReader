@@ -1,6 +1,6 @@
 /**
- * "Create in Azit": the novel's own page is read the way its site gives it to
- * this app, Azit says what it would make of it, and the form shows that, with
+ * "Create in Azilist": the novel's own page is read the way its site gives it to
+ * this app, Azilist says what it would make of it, and the form shows that, with
  * what the app knows for the rest, to check and change before anything is
  * made. The cover is sent as a file, read with the site's own headers.
  */
@@ -69,7 +69,7 @@ export type AzitCreateForm = {
   finishedOn?: string;
 };
 
-/** A title of Azit that could be this novel. */
+/** A title of Azilist that could be this novel. */
 export type AzitCandidate = {
   id: number;
   title: string;
@@ -85,7 +85,7 @@ export type AzitCreateDraft = {
   form: AzitCreateForm;
   /** The covers to choose from: the app's, the page's. */
   covers: string[];
-  /** The title Azit already has for this page, AniList id or name. */
+  /** The title Azilist already has for this page, AniList id or name. */
   existing?: AzitCandidate;
   similar: AzitCandidate[];
   pageUrl?: string;
@@ -235,7 +235,7 @@ const getPlugin = (pluginId: string) =>
     require('@plugins/pluginManager') as typeof import('@plugins/pluginManager')
   ).getPlugin(pluginId);
 
-/** What "Create in Azit" would make of a novel. Nothing is saved. */
+/** What "Create in Azilist" would make of a novel. Nothing is saved. */
 export const prepareCreation = async (
   auth: AzitAuth,
   novel: NovelInfo,
@@ -348,7 +348,7 @@ export const getImageType = (base64Start: string) => {
   return found && { mimeType: found[1], extension: found[2] };
 };
 
-/** Sends the cover as a file. Undefined when it can't be read: Azit then tries its address itself. */
+/** Sends the cover as a file. Undefined when it can't be read: Azilist then tries its address itself. */
 export const uploadCover = async (
   auth: AzitAuth,
   novel: Pick<NovelInfo, 'pluginId'>,
@@ -405,7 +405,7 @@ export const uploadCover = async (
 
 /**
  * Creates the title as the form shows it and links the novel to it, or links
- * it to `mediaId`, a title of Azit picked instead. Resolves to whether a title
+ * it to `mediaId`, a title of Azilist picked instead. Resolves to whether a title
  * was made: the same page or AniList id is never made twice.
  */
 export const createInAzit = async (
@@ -416,7 +416,7 @@ export const createInAzit = async (
   mediaId?: number,
   siteName: AzitName = 'Azit',
 ): Promise<{ created: boolean; hasCover: boolean }> => {
-  // A title of Azit keeps its own cover: only one that has none gets this one.
+  // A title of Azilist keeps its own cover: only one that has none gets this one.
   const linked = [draft.existing, ...draft.similar].find(
     candidate => candidate?.id === mediaId,
   );

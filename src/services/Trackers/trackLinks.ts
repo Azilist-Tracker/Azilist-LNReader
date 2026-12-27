@@ -14,7 +14,7 @@ import type {
 export const TRACKED_NOVEL_PREFIX = 'TRACKED_NOVEL_PREFIX';
 export const TRACKERS_KEY = 'TRACKERS';
 
-/** Any of the linked Azit sites. */
+/** Any of the linked Azilist sites. */
 export const isAzit = (name: string): name is AzitName =>
   name === 'Azit' || name.startsWith('Azit-');
 
@@ -71,7 +71,7 @@ export const getLinks = ({
 
 type Logins = Partial<Record<TrackerName, { auth: AuthenticationResult<any> }>>;
 
-/** The logins without the Azit sites that are turned off. */
+/** The logins without the Azilist sites that are turned off. */
 export const withoutOffSites = <T extends Logins>(trackers: T): T =>
   Object.fromEntries(
     Object.entries(trackers).filter(([, tracker]) => !tracker?.auth?.meta?.off),
@@ -87,12 +87,12 @@ export const getTrackerAuths = (): Partial<
     ).map(([name, tracker]) => [name, tracker!.auth]),
   );
 
-/** The Azit sites in use, in the user's order: the first one is the main site. */
+/** The Azilist sites in use, in the user's order: the first one is the main site. */
 export const getAzitNames = (): AzitName[] =>
   Object.keys(getTrackerAuths()).filter(isAzit);
 
 /**
- * The AniList title a novel is linked to, or the one an Azit site says it is:
+ * The AniList title a novel is linked to, or the one an Azilist site says it is:
  * it finds the same title on another site, whose own ids are different.
  */
 export const getAniListId = (novelId: number): number | undefined => {
@@ -122,7 +122,7 @@ const booleanSetting = (key: string, initial: boolean) => ({
 });
 
 export const trackSettings = {
-  /** Reading a novel an Azit site already has links it there. */
+  /** Reading a novel an Azilist site already has links it there. */
   autoLinkAzit: booleanSetting('AZIT_AUTO_LINK', true),
   /** Opening a novel marks the chapters read elsewhere. */
   syncFromTrackers: booleanSetting('TRACK_SYNC_FROM_TRACKERS', true),
@@ -134,7 +134,7 @@ export const trackSettings = {
 
 const readingPages = new Map<number, string>();
 
-/** The path of the chapter a novel is being read at: it becomes its shortcut in Azit. */
+/** The path of the chapter a novel is being read at: it becomes its shortcut in Azilist. */
 export const noteReadingPage = (novelId: number, chapterPath: string) =>
   readingPages.set(novelId, chapterPath);
 export const getReadingPage = (novelId: number) => readingPages.get(novelId);

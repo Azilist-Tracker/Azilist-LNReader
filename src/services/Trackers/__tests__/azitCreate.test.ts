@@ -240,7 +240,7 @@ describe('the cover', () => {
     );
   });
 
-  it('is left to Azit when it cannot be read', async () => {
+  it('is left to Azilist when it cannot be read', async () => {
     mockReadAsString.mockResolvedValue('PGh0bWw+'); // <html>
     expect(await uploadCover(auth, novel, novel.cover!)).toBeUndefined();
     mockDownloadFile.mockRejectedValue(new Error('403'));
@@ -283,7 +283,7 @@ it('creates the title as the form shows it and links the novel', async () => {
   expect(getLink(7, 'Azit')).toMatchObject({ id: 11, progress: 3 });
 });
 
-it('links to a title of Azit instead, without sending a cover', async () => {
+it('links to a title of Azilist instead, without sending a cover', async () => {
   respond(preview);
   const draft = await prepareCreation(auth, novel);
   respond({ ...made, media_id: 2, created: false });
@@ -295,7 +295,7 @@ it('links to a title of Azit instead, without sending a cover', async () => {
   expect(getLink(7, 'Azit')?.id).toBe(2);
 });
 
-it('gives its cover to a title of Azit that has none', async () => {
+it('gives its cover to a title of Azilist that has none', async () => {
   respond(preview);
   const draft = await prepareCreation(auth, novel);
   const bare = { id: 2, title: 'My novel', coverImage: '' } as AzitCandidate;

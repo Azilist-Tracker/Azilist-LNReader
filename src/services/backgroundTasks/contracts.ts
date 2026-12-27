@@ -67,7 +67,7 @@ export type LinkAzitData = {
   fromAniList: boolean;
   /** Unlink AniList, in the app only, from the novels that got linked. */
   unlinkAniList: boolean;
-  /** Only this Azit site (one just linked), else every site in use. */
+  /** Only this Azilist site (one just linked), else every site in use. */
   site?: AzitName;
 };
 

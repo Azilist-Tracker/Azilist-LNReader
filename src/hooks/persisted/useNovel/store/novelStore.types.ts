@@ -61,9 +61,9 @@ export interface NovelStoreChapterActions {
   /** Re-reads which loaded chapters are downloaded, without reloading the list. */
   syncDownloadedChapters: () => Promise<void>;
   increaseTimeSpent: (chapterId: number, timeSpent: number) => void;
-  /** Azit: hides chapters from this novel, or shows them again. */
+  /** Azilist: hides chapters from this novel, or shows them again. */
   setChaptersHidden: (chapterIds: number[], hidden: boolean) => Promise<void>;
-  /** Azit: what chapters count as; no edition gives back their own number. */
+  /** Azilist: what chapters count as; no edition gives back their own number. */
   setChapterEditions: (
     changes: { chapterId: number; edition?: ChapterEdition }[],
   ) => Promise<void>;

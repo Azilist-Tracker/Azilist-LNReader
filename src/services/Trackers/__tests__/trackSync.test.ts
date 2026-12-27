@@ -153,7 +153,7 @@ describe('a chapter read', () => {
     expect(mockTrackers.Kitsu.updateUserListEntry).not.toHaveBeenCalled();
   });
 
-  it('gives Azit the page of the chapter and never lowers its progress', async () => {
+  it('gives Azilist the page of the chapter and never lowers its progress', async () => {
     logIn('Azit');
     link('Azit');
     noteReadingPage(NOVEL, '/novel/5');
@@ -206,11 +206,11 @@ describe('a chapter read', () => {
     });
   });
 
-  it('links a novel Azit already has, and only that one', async () => {
+  it('links a novel Azilist already has, and only that one', async () => {
     logIn('Azit');
     mockLookup.mockResolvedValueOnce({
       media_id: 9,
-      title: 'In Azit',
+      title: 'In Azilist',
       in_library: true,
       status: 'current',
       progress: { chapter: 1 },
@@ -288,7 +288,7 @@ describe('a tracker that is away', () => {
       new AzitError('Paused', 423),
     );
     await trackChapterRead(NOVEL, 5);
-    expect(showToast).toHaveBeenCalledWith('Azit: Paused');
+    expect(showToast).toHaveBeenCalledWith('Azilist: Paused');
 
     mockTrackers.Azit.updateMany.mockResolvedValue([
       new AzitError('Still paused', 423),

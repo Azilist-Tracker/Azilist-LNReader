@@ -24,7 +24,7 @@ const summarize = ({
     failed: failed.length,
   });
 
-/** The settings only Azit has: linking the library, all at once or on its own. */
+/** The settings only Azilist has: linking the library, all at once or on its own. */
 const AzitSettings = ({
   theme,
   hasAniList,

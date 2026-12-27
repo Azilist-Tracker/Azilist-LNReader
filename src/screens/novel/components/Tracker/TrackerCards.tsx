@@ -93,7 +93,7 @@ export const TrackedItemCard: React.FC<TrackedItemCardProps> = ({
     return trackItem.score;
   }, [tracker, trackItem.score]);
 
-  /** Azit's card has two rows of values: each says what it is. */
+  /** Azilist's card has two rows of values: each says what it is. */
   const label = (text: string) =>
     onSetValue ? (
       <Text style={[styles.valueLabel, { color: theme.outline }]}>{text}</Text>

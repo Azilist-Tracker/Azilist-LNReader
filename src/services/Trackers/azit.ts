@@ -1,8 +1,8 @@
 /**
- * Azit Tracker (self-hosted): the novels read here are tracked in your own Azit.
+ * Azilist (self-hosted): the novels read here are tracked in your own Azilist.
  *
- * Login is the site's address and a device token (Azit -> Settings -> Devices, type "LNReader"). LNReader only ever
- * sends and reads novels: it says who it is (`X-Azit-App: lnreader`) and Azit keeps it to novel types, so it never
+ * Login is the site's address and a device token (Azilist -> Settings -> Devices, type "LNReader"). LNReader only ever
+ * sends and reads novels: it says who it is (`X-Azit-App: lnreader`) and Azilist keeps it to novel types, so it never
  * touches the manga Komikku tracks (and Komikku never touches these novels).
  */
 import { getString } from '@i18n/translations';
@@ -18,7 +18,7 @@ import type {
 export type AzitAuthMeta = {
   /** The site's address, e.g. http://192.168.1.20:8080 */
   server: string;
-  /** Scores are 0-100 in Azit: shown like AniList's 10-point decimal format. */
+  /** Scores are 0-100 in Azilist: shown like AniList's 10-point decimal format. */
   scoreFormat: 'POINT_10_DECIMAL';
   /** The site's own id, the same at every address. Older sites don't give it. */
   instanceId?: string;
@@ -31,7 +31,7 @@ export type AzitAuthMeta = {
 };
 export type AzitAuth = AuthenticationResult<AzitAuthMeta>;
 
-/** The id of the "Create in Azit" search result. */
+/** The id of the "Create in Azilist" search result. */
 export const AZIT_CREATE_PREFIX = 'create:';
 const TIMEOUT_MS = 20_000;
 
@@ -47,7 +47,7 @@ export const fromAzit: Record<string, UserListStatus> = Object.fromEntries(
   Object.entries(toAzit).map(([key, value]) => [value, key as UserListStatus]),
 );
 
-/** Azit answered, and refused. */
+/** Azilist answered, and refused. */
 export class AzitError extends Error {
   constructor(
     message: string,
@@ -67,7 +67,7 @@ export function normalizeServer(address: string): string {
   return /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
 }
 
-/** Azit gives its own pictures as paths (`/api/images/...`). */
+/** Azilist gives its own pictures as paths (`/api/images/...`). */
 export const absoluteUrl = (url: string | null | undefined, server: string) =>
   !url ? '' : url.startsWith('/') ? `${server}${url}` : url;
 
@@ -156,7 +156,7 @@ export async function authenticateWithCredentials(
     throw new Error(getString('azit.errors.noServer'));
   }
   const meta = { ...auth.meta, ...(await whoAmI(auth)) };
-  // A device token does not expire: it works until it is revoked in Azit.
+  // A device token does not expire: it works until it is revoked in Azilist.
   return { ...auth, meta, expiresAt: new Date(Date.UTC(2999, 0, 1)) };
 }
 
@@ -176,7 +176,7 @@ export type AzitEntry = {
   anilist_id?: number | null;
 };
 
-/** An Azit entry as a link of the app. */
+/** An Azilist entry as a link of the app. */
 export const toLink = (
   entry: AzitEntry,
   auth: Pick<AzitAuth, 'meta'>,
@@ -194,7 +194,7 @@ export const toLink = (
   anilistId: entry.anilist_id ?? undefined,
 });
 
-/** Everything Azit can find a title by. */
+/** Everything Azilist can find a title by. */
 export type AzitTitleQuery = {
   title: string;
   anilist_id?: number;
@@ -284,7 +284,7 @@ export const azitTracker: Tracker<AzitAuthMeta> = {
     if (entry.in_library) {
       return toLink(entry, auth);
     }
-    // In Azit's catalogue but not in the library yet: picking it adds it.
+    // In Azilist's catalogue but not in the library yet: picking it adds it.
     const added = await callAzit<AzitEntry>(
       auth,
       'POST',
@@ -331,7 +331,7 @@ export const azitTracker: Tracker<AzitAuthMeta> = {
     );
   },
 
-  // The title stays in Azit's catalogue.
+  // The title stays in Azilist's catalogue.
   removeEntry: (id, auth) =>
     callAzit<void>(auth, 'DELETE', `/api/tracking/entry/${id}`),
 

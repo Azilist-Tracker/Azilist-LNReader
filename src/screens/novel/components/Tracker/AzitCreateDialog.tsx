@@ -62,7 +62,7 @@ const RELEASES: AzitReleaseStatus[] = [
 
 interface AzitCreateDialogProps {
   auth: AzitAuth;
-  /** The Azit site it is created in. */
+  /** The Azilist site it is created in. */
   siteName?: AzitName;
   novel: NovelInfo;
   /** The name searched, when it is not the novel's. */
@@ -132,9 +132,9 @@ export const readForm = (
 };
 
 /**
- * "Create in Azit": the title as Azit would make it from the novel's page and
+ * "Create in Azilist": the title as Azilist would make it from the novel's page and
  * from what the app knows, to check and change before anything is made. A
- * title Azit already has is offered first.
+ * title Azilist already has is offered first.
  */
 const AzitCreateDialog = ({
   auth,
@@ -361,7 +361,7 @@ const AzitCreateDialog = ({
         <Appbar
           mode="small"
           title={
-            siteLabel === 'Azit'
+            siteLabel === 'Azilist'
               ? getString('azit.create.title')
               : getString('azit.create.titleOn', { name: siteLabel })
           }

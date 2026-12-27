@@ -29,7 +29,7 @@ import { AZIT_CREATE_PREFIX, type AzitAuth } from '@services/Trackers/azit';
 import { getTrackerLabel } from '@services/Trackers/azitSites';
 import { isAzit } from '@services/Trackers/trackLinks';
 
-/** Loaded on first use: only Azit has it. */
+/** Loaded on first use: only Azilist has it. */
 const AzitCreateDialog = lazy(() => import('./AzitCreateDialog'));
 
 const TrackSearchDialog: React.FC<TrackSearchDialogProps> = ({

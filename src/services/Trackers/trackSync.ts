@@ -5,7 +5,7 @@
  *   tracker could not receive waits in a list of its own, sent as soon as that
  *   tracker answers again;
  * - opening a novel marks the chapters read elsewhere;
- * - a novel already in Azit links itself, on each site that has it.
+ * - a novel already in Azilist links itself, on each site that has it.
  */
 import type { ChapterInfo } from '@database/types';
 import { getChapterNumbers } from '@database/queries/ChapterMarkQueries';
@@ -129,7 +129,7 @@ export type WaitingUpdate = {
   failedAt?: number;
 };
 
-/** Updates kept by the first versions, for Azit alone. */
+/** Updates kept by the first versions, for Azilist alone. */
 const readOldQueue = (): WaitingUpdate[] => {
   const queue = getMMKVObject<
     {
@@ -312,7 +312,7 @@ const send = async (
   const tracker = getTracker(trackerName);
   let entry: UserListEntry;
   if (tracker.updateMany) {
-    // Azit compares the progress itself, and changes only what it is given.
+    // Azilist compares the progress itself, and changes only what it is given.
     entry = await tracker.updateUserListEntry(link.id, payload, auth, {
       ...context,
       onlyForward,
@@ -513,7 +513,7 @@ const sendChapterRead = async (
 
 /**
  * A chapter was read: every linked tracker behind it is updated. A novel an
- * Azit site already has links itself there first, which holds only that site
+ * Azilist site already has links itself there first, which holds only that site
  * back. Nothing is shown when a tracker can't be reached: the chapter waits
  * for it.
  */
@@ -677,7 +677,7 @@ export const unlinkNovel = async (
   removeLink(novelId, trackerName);
 };
 
-/** The title an Azit site has for a novel, found by its AniList id, its page or its name. */
+/** The title an Azilist site has for a novel, found by its AniList id, its page or its name. */
 const lookUpNovel = async (novelId: number, name: AzitName) => {
   const auth = getTrackerAuths()[name] as AzitAuth | undefined;
   const novel = getNovelById(novelId);
@@ -695,7 +695,7 @@ const lookUpNovel = async (novelId: number, name: AzitName) => {
 };
 
 /**
- * Links a novel to the title an Azit site has for it. Nothing is created nor
+ * Links a novel to the title an Azilist site has for it. Nothing is created nor
  * changed there.
  */
 export const findInAzit = async (
@@ -710,7 +710,7 @@ export const findInAzit = async (
     return 'skipped';
   }
   const found = await lookUpNovel(novelId, name);
-  // A title known to Azit but not in the library is not one being tracked.
+  // A title known to Azilist but not in the library is not one being tracked.
   if (!found?.inLibrary) {
     return 'missing';
   }
@@ -723,7 +723,7 @@ export const findInAzit = async (
 };
 
 /**
- * The title of an Azit site with the AniList id of a novel, to offer first in
+ * The title of an Azilist site with the AniList id of a novel, to offer first in
  * the search: a name alone can be the one of another title.
  */
 export const suggestInAzit = async (
@@ -849,7 +849,7 @@ const askTracker = async (
 /**
  * A novel was opened: its entries are read again on every tracker, the
  * chapters read elsewhere are marked read, and the trackers behind this device
- * catch up. Of the Azit sites, the main one says what was read, or the first
+ * catch up. Of the Azilist sites, the main one says what was read, or the first
  * after it that answers and has the novel; the others are not waited for.
  * Resolves to how many chapters were marked.
  */

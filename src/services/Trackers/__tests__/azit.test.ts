@@ -132,7 +132,7 @@ it('gives each update of a batch its own answer', async () => {
   );
   expect(first).toMatchObject({ id: 5, progress: 12.5 });
   expect(second).toBeInstanceOf(Error);
-  expect((second as Error).message).toBe('This title is no longer in Azit');
+  expect((second as Error).message).toBe('This title is no longer in Azilist');
 });
 
 it('adds a title picked from the catalogue to the library', async () => {
@@ -147,7 +147,7 @@ it('adds a title picked from the catalogue to the library', async () => {
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
-it('always ends a search with "Create in Azit"', async () => {
+it('always ends a search with "Create in Azilist"', async () => {
   fetchMock.mockResolvedValueOnce(
     answer({ items: [{ id: 1, title: 'Found', cover_url: null }] }),
   );

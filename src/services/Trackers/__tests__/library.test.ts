@@ -56,7 +56,7 @@ beforeEach(() => {
 });
 
 describe('linking the library', () => {
-  it('goes through the novels without an Azit link and reports', async () => {
+  it('goes through the novels without an Azilist link and reports', async () => {
     library(1, 2, 3, 4);
     link(1, 'Azit');
     mockFind
@@ -91,7 +91,7 @@ describe('linking the library', () => {
     expect(mockUnlink.mock.calls).toEqual([[1, 'AniList']]);
   });
 
-  it('stops when Azit is off', async () => {
+  it('stops when Azilist is off', async () => {
     library(1, 2, 3, 4, 5);
     mockFind.mockRejectedValue(new Error('offline'));
     await expect(
