@@ -72,6 +72,10 @@ class ChapterRowFormatterParityTest {
       unread = row.getBoolean("unread"),
       bookmarked = row.getBoolean("bookmarked"),
       downloaded = row.getBoolean("downloaded"),
+      edition = null,
+      faded = null,
+      gapAbove = null,
+      gapBelow = null,
     )
   }
 

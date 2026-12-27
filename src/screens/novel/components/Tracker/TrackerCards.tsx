@@ -54,6 +54,7 @@ export const TrackedItemCard: React.FC<TrackedItemCardProps> = ({
   onSetValue,
   onRefresh,
   onOpen,
+  onChangeTitle,
   getStatus,
   icon,
 }) => {
@@ -87,6 +88,12 @@ export const TrackedItemCard: React.FC<TrackedItemCardProps> = ({
     return trackItem.score;
   }, [tracker, trackItem.score]);
 
+  /** Azit's card has two rows of values: each says what it is. */
+  const label = (text: string) =>
+    onSetValue ? (
+      <Text style={[styles.valueLabel, { color: theme.outline }]}>{text}</Text>
+    ) : null;
+
   const renderChapters = useCallback(() => {
     const total = trackItem.totalChapters ? trackItem.totalChapters : '-';
     return `${trackItem.progress}/${total}`;
@@ -114,12 +121,20 @@ export const TrackedItemCard: React.FC<TrackedItemCardProps> = ({
           />
         ) : null}
         <View style={styles.listItemContainer}>
-          <Text
-            style={[{ color: theme.onSurfaceVariant }, styles.listItem]}
-            numberOfLines={2}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint={getString('trackingScreen.edit.changeTitle')}
+            android_ripple={{ color: theme.rippleColor }}
+            style={styles.title}
+            onPress={onChangeTitle}
           >
-            {trackItem.title}
-          </Text>
+            <Text
+              style={[{ color: theme.onSurface }, styles.titleText]}
+              numberOfLines={2}
+            >
+              {trackItem.title}
+            </Text>
+          </Pressable>
           <IconButton
             icon="refresh"
             accessibilityLabel={getString('trackingScreen.edit.refresh')}
@@ -152,31 +167,40 @@ export const TrackedItemCard: React.FC<TrackedItemCardProps> = ({
       </View>
       <View style={styles.trackedItemRow}>
         <Pressable
-          style={[{ borderRightColor: borderColor }, styles.listItemLeft]}
+          style={[
+            { borderRightColor: borderColor },
+            styles.value,
+            styles.listItemLeft,
+          ]}
           android_ripple={{ color: theme.rippleColor }}
           onPress={onSetStatus}
         >
-          <Text style={[{ color: theme.onSurfaceVariant }, styles.listItem]}>
+          {label(getString('trackingScreen.edit.status'))}
+          <Text style={{ color: theme.onSurfaceVariant }}>
             {getStatus(trackItem.status)}
           </Text>
         </Pressable>
         <Pressable
-          style={styles.flex1}
+          style={styles.value}
           android_ripple={{ color: theme.rippleColor }}
           onPress={onSetChapters}
         >
-          <Text style={[{ color: theme.onSurfaceVariant }, styles.listItem]}>
+          {label(getString('trackingScreen.edit.chapters'))}
+          <Text style={{ color: theme.onSurfaceVariant }}>
             {renderChapters()}
           </Text>
         </Pressable>
         <Pressable
-          style={[{ borderLeftColor: borderColor }, styles.listItemRight]}
+          style={[
+            { borderLeftColor: borderColor },
+            styles.value,
+            styles.listItemRight,
+          ]}
           android_ripple={{ color: theme.rippleColor }}
           onPress={onSetScore}
         >
-          <Text style={[{ color: theme.onSurfaceVariant }, styles.listItem]}>
-            {renderScore()}
-          </Text>
+          {label(getString('trackingScreen.edit.score'))}
+          <Text style={{ color: theme.onSurfaceVariant }}>{renderScore()}</Text>
         </Pressable>
       </View>
       {onSetValue ? (
@@ -230,16 +254,8 @@ const styles = StyleSheet.create({
     marginStart: 8,
     width: 32,
   },
-  flex1: {
-    flex: 1,
-  },
   iconButton: {
     margin: 0,
-  },
-  listItem: {
-    flex: 1,
-    textAlign: 'center',
-    textAlignVertical: 'center',
   },
   listItemContainer: {
     alignItems: 'center',
@@ -250,17 +266,24 @@ const styles = StyleSheet.create({
   listItemLeft: {
     borderBottomLeftRadius: 4,
     borderRightWidth: 1,
-    flex: 1,
   },
   listItemRight: {
     borderBottomRightRadius: 4,
     borderLeftWidth: 1,
-    flex: 1,
   },
   rippleContainer: {
     alignItems: 'center',
     flex: 1,
     paddingVertical: 8,
+  },
+  title: {
+    alignSelf: 'stretch',
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  titleText: {
+    fontWeight: '500',
   },
   titleContainer: {
     alignItems: 'center',

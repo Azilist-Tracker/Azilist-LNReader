@@ -1,6 +1,7 @@
 package com.margelo.nitro.nitrochapterlist.chapter
 
 import com.margelo.nitro.nitrochapterlist.ChapterRow
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -12,7 +13,7 @@ class ChapterListModelTest {
   private val model = ChapterListModel()
   private val events = ArrayList<String>()
 
-  private fun row(id: Int, name: String = "Chapter $id", downloaded: Boolean = false) =
+  private fun row(id: Int, name: String = "Chapter $id", downloaded: Boolean = false, gapAbove: String? = null, gapBelow: String? = null) =
     ChapterRow(
       id = id.toDouble(),
       name = name,
@@ -24,6 +25,10 @@ class ChapterListModelTest {
       unread = true,
       bookmarked = false,
       downloaded = downloaded,
+      edition = null,
+      faded = null,
+      gapAbove = gapAbove,
+      gapBelow = gapBelow,
     )
 
   private fun rows(ids: IntRange) = ids.map { row(it) }.toTypedArray()
@@ -52,6 +57,17 @@ class ChapterListModelTest {
         }
       },
     )
+  }
+
+  @Test
+  fun rowsWithAStripAreTaller() {
+    model.reset(4)
+    assertNull(model.rowOffsets(64, 28))
+    model.setRows(0, arrayOf(row(1), row(2, gapAbove = "Missing 3 chapters"), row(3, gapAbove = "a", gapBelow = "b")))
+    // The fourth isn't loaded yet: a plain row.
+    assertArrayEquals(intArrayOf(0, 64, 64 + 92, 64 + 92 + 120, 64 + 92 + 120 + 64), model.rowOffsets(64, 28))
+    model.updateRows(arrayOf(row(2), row(3)))
+    assertNull(model.rowOffsets(64, 28))
   }
 
   @Test

@@ -1,18 +1,18 @@
 /**
- * Azit: chapters hidden by hand, or as the copy of another one, count neither
- * as chapters nor as unread ones, so the badges match what the list shows.
+ * Azit: chapters hidden by hand, as the copy of another one or for their group
+ * don't count, so the badges match what the list shows.
  */
 export const VISIBLE_CHAPTER =
-  'Chapter.hidden IS NOT 1 AND Chapter.duplicate IS NOT 1';
+  'Chapter.hidden IS NOT 1 AND Chapter.duplicate IS NOT 1 AND Chapter.excluded IS NOT 1';
 
 export const createNovelTriggerQueryInsert = `CREATE TRIGGER IF NOT EXISTS update_novel_stats 
 AFTER INSERT ON Chapter
 BEGIN
     UPDATE Novel
     SET 
-        totalChapters = totalChapters + CASE WHEN NEW.hidden = 1 OR NEW.duplicate = 1 THEN 0 ELSE 1 END,
-        chaptersDownloaded = chaptersDownloaded + CASE WHEN NEW.isDownloaded = 1 THEN 1 ELSE 0 END,
-        chaptersUnread = chaptersUnread + CASE WHEN NEW.unread = 1 AND NEW.hidden IS NOT 1 AND NEW.duplicate IS NOT 1 THEN 1 ELSE 0 END,
+        totalChapters = totalChapters + CASE WHEN NEW.hidden = 1 OR NEW.duplicate = 1 OR NEW.excluded = 1 THEN 0 ELSE 1 END,
+        chaptersDownloaded = chaptersDownloaded + CASE WHEN NEW.isDownloaded = 1 AND NEW.hidden IS NOT 1 AND NEW.duplicate IS NOT 1 AND NEW.excluded IS NOT 1 THEN 1 ELSE 0 END,
+        chaptersUnread = chaptersUnread + CASE WHEN NEW.unread = 1 AND NEW.hidden IS NOT 1 AND NEW.duplicate IS NOT 1 AND NEW.excluded IS NOT 1 THEN 1 ELSE 0 END,
         lastUpdatedAt = CASE 
             WHEN NEW.updatedTime IS NOT NULL 
                  AND (
@@ -27,11 +27,11 @@ END;
 
 `;
 export const createNovelTriggerQueryUpdate = `CREATE TRIGGER IF NOT EXISTS update_novel_stats_on_update 
-AFTER UPDATE OF isDownloaded, unread, readTime, updatedTime, hidden, duplicate ON Chapter
+AFTER UPDATE OF isDownloaded, unread, readTime, updatedTime, hidden, duplicate, excluded ON Chapter
 BEGIN
     UPDATE Novel
     SET 
-        chaptersDownloaded = (SELECT COUNT(*) FROM Chapter WHERE Chapter.novelId = Novel.id AND Chapter.isDownloaded = 1),
+        chaptersDownloaded = (SELECT COUNT(*) FROM Chapter WHERE Chapter.novelId = Novel.id AND Chapter.isDownloaded = 1 AND ${VISIBLE_CHAPTER}),
         chaptersUnread = (SELECT COUNT(*) FROM Chapter WHERE Chapter.novelId = Novel.id AND Chapter.unread = 1 AND ${VISIBLE_CHAPTER}),
         totalChapters = (SELECT COUNT(*) FROM Chapter WHERE Chapter.novelId = Novel.id AND ${VISIBLE_CHAPTER}),
         lastReadAt = (SELECT MAX(readTime) FROM Chapter WHERE Chapter.novelId = Novel.id AND readTime IS NOT NULL),
@@ -50,7 +50,7 @@ AFTER DELETE ON Chapter
 BEGIN
     UPDATE Novel
     SET 
-        chaptersDownloaded = (SELECT COUNT(*) FROM Chapter WHERE Chapter.novelId = Novel.id AND Chapter.isDownloaded = 1),
+        chaptersDownloaded = (SELECT COUNT(*) FROM Chapter WHERE Chapter.novelId = Novel.id AND Chapter.isDownloaded = 1 AND ${VISIBLE_CHAPTER}),
         chaptersUnread = (SELECT COUNT(*) FROM Chapter WHERE Chapter.novelId = Novel.id AND Chapter.unread = 1 AND ${VISIBLE_CHAPTER}),
         totalChapters = (SELECT COUNT(*) FROM Chapter WHERE Chapter.novelId = Novel.id AND ${VISIBLE_CHAPTER}),
         lastReadAt = (SELECT MAX(readTime) FROM Chapter WHERE Chapter.novelId = Novel.id AND readTime IS NOT NULL),

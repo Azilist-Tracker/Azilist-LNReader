@@ -51,6 +51,22 @@ class ChapterListModel {
 
   fun rowAt(position: Int): ChapterRow? = rows.getOrNull(position)
 
+  /**
+   * Top of every row, and the end of the last one, when some rows have a strip
+   * of [gapHeight] above or below them; null when they are all [rowHeight] tall.
+   */
+  fun rowOffsets(rowHeight: Int, gapHeight: Int): IntArray? {
+    if (rows.none { it != null && gapsOf(it) > 0 }) return null
+    val offsets = IntArray(count + 1)
+    for (i in 0 until count) {
+      offsets[i + 1] = offsets[i] + rowHeight + (rows[i]?.let(::gapsOf) ?: 0) * gapHeight
+    }
+    return offsets
+  }
+
+  private fun gapsOf(row: ChapterRow): Int =
+    (if (row.gapAbove.isNullOrEmpty()) 0 else 1) + (if (row.gapBelow.isNullOrEmpty()) 0 else 1)
+
   fun positionOf(id: Int): Int = positions[id] ?: -1
 
   fun isSelected(id: Int): Boolean = selected.contains(id)

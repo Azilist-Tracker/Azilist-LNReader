@@ -20,17 +20,31 @@ const Section = ({ children }: { children: ReactNode }) => (
 const SubHeader = ({
   children,
   theme,
+  divided,
 }: {
   children: ReactNode;
   theme: ThemeColors;
+  /** A line above sets the group apart from the one before it. */
+  divided?: boolean;
 }) => (
-  <Text
-    accessibilityRole="header"
-    numberOfLines={1}
-    style={[styles.subHeader, { color: theme.primary }]}
-  >
-    {children}
-  </Text>
+  <>
+    {divided ? (
+      <View
+        style={[
+          styles.divider,
+          styles.groupDivider,
+          { backgroundColor: theme.outlineVariant },
+        ]}
+      />
+    ) : null}
+    <Text
+      accessibilityRole="header"
+      numberOfLines={1}
+      style={[styles.subHeader, { color: theme.primary }]}
+    >
+      {children}
+    </Text>
+  </>
 );
 
 interface ItemProps {
@@ -165,6 +179,10 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
+  },
+  groupDivider: {
+    marginHorizontal: 16,
+    marginVertical: 8,
   },
   infoCtn: {
     paddingHorizontal: 16,

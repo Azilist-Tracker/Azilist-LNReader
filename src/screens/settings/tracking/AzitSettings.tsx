@@ -55,7 +55,9 @@ const AzitSettings = ({
 
   return (
     <>
-      <List.SubHeader theme={theme}>Azit Tracker</List.SubHeader>
+      <List.SubHeader divided theme={theme}>
+        {getString('azit.link.group')}
+      </List.SubHeader>
       <SwitchItem
         label={getString('azit.autoLink')}
         description={getString('azit.autoLinkDescription')}
@@ -67,6 +69,7 @@ const AzitSettings = ({
         }}
       />
       <List.Item
+        icon="link-variant"
         title={getString('azit.link.library')}
         description={getString('azit.link.libraryDescription')}
         onPress={() => link(false)}
@@ -74,6 +77,7 @@ const AzitSettings = ({
       />
       {hasAniList ? (
         <List.Item
+          icon="swap-horizontal"
           title={getString('azit.link.migrate')}
           description={getString('azit.link.migrateDescription')}
           onPress={() => setMigrating(true)}
@@ -82,6 +86,7 @@ const AzitSettings = ({
       ) : null}
       {summary ? (
         <List.Item
+          icon="history"
           title={getString('azit.link.report')}
           description={summary}
           onPress={() => setShowsReport(true)}

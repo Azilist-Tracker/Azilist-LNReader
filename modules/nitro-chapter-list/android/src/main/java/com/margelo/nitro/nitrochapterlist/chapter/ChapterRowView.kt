@@ -3,15 +3,19 @@ package com.margelo.nitro.nitrochapterlist.chapter
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.OvalShape
+import android.text.TextPaint
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
@@ -19,6 +23,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 import androidx.core.widget.TextViewCompat
 import com.margelo.nitro.nitrochapterlist.ChapterRow
 import com.margelo.nitro.nitrochapterlist.grouped.GroupedCoverView
@@ -53,6 +58,9 @@ data class ChapterListTheme(
  * and the release date only, 12dp horizontal and 10dp vertical padding inside
  * a 2dp vertical margin, and a highlighted background for the current chapter.
  * See [drawerRowHeight].
+ *
+ * Novel rows can carry a [GAP_HEIGHT_DP] strip above or below the chapter
+ * ("Missing 3 chapters" between two lines), which isn't part of the button.
  */
 @SuppressLint("ViewConstructor")
 class ChapterRowView(
@@ -82,6 +90,17 @@ class ChapterRowView(
   private val unreadDot = IconView(context, 8f).apply { setGlyph(IconView.CIRCLE) }
   private val title = createText(14f, if (drawer) DRAWER_TITLE_LINE_SP else 0f)
   private val subtitle = createText(12f, if (drawer) DRAWER_SUBTITLE_LINE_SP else 0f)
+  private val edition = if (grouped || drawer) null else createText(14f).apply { visibility = GONE }
+  private var gapAbove: String? = null
+  private var gapBelow: String? = null
+  private val gapHeight = dp(GAP_HEIGHT_DP)
+  private val gapLineMargin = dp(12f)
+  private val gapLinePaint = Paint().apply { strokeWidth = dp(1f).coerceAtLeast(1).toFloat() }
+  private val gapTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    textSize = sp(context, 12f).toFloat()
+    textAlign = Paint.Align.CENTER
+  }
+  private var ripple: RippleDrawable? = null
   private val downloadIcon = IconView(context, 25f)
   private val downloadSpinner =
     ProgressBar(context).apply {
@@ -113,7 +132,11 @@ class ChapterRowView(
     addView(bookmark)
     addView(unreadDot)
     addView(title)
+    edition?.let { addView(it) }
     addView(subtitle)
+    setWillNotDraw(false)
+    // The inset background of a row with a strip gives it padding, which stays after the strip.
+    clipToPadding = false
     addView(downloadButton)
     layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, rowHeight)
   }
@@ -131,13 +154,75 @@ class ChapterRowView(
       if (lineHeightSp > 0f) TextViewCompat.setLineHeight(this, sp(context, lineHeightSp))
     }
 
+  private fun stripHeight(gap: String?) = if (gap.isNullOrEmpty()) 0 else gapHeight
+
+  /** The strips above and below the chapter change the row's height and where its button is. */
+  private fun bindGaps(above: String?, below: String?) {
+    if (gapAbove == above && gapBelow == below) return
+    val before = stripHeight(gapAbove) to stripHeight(gapBelow)
+    gapAbove = above
+    gapBelow = below
+    ViewCompat.setStateDescription(this, listOfNotNull(above, below).joinToString().ifEmpty { null })
+    invalidate()
+    val top = stripHeight(gapAbove)
+    val bottom = stripHeight(gapBelow)
+    if (before == top to bottom) return
+    layoutParams.height = top + rowHeight + bottom
+    applyBackground()
+    requestLayout()
+  }
+
+  private fun applyBackground() {
+    val ripple = ripple ?: return
+    val top = stripHeight(gapAbove)
+    val bottom = stripHeight(gapBelow)
+    background =
+      when {
+        // The drawer's highlight and ripple stay inside the row's 2dp margins.
+        drawer -> InsetDrawable(ripple, 0, dp(DRAWER_MARGIN_V_DP), 0, dp(DRAWER_MARGIN_V_DP))
+        top + bottom > 0 -> InsetDrawable(ripple, 0, top, 0, bottom)
+        else -> ripple
+      }
+  }
+
+  /** A strip is between two chapters, so touching it does nothing. */
+  @SuppressLint("ClickableViewAccessibility")
+  override fun onTouchEvent(event: MotionEvent): Boolean {
+    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+      val top = stripHeight(gapAbove)
+      if (event.y < top || event.y >= top + rowHeight) return false
+    }
+    return super.onTouchEvent(event)
+  }
+
+  /** The strips: a text between two lines. */
+  override fun onDraw(canvas: Canvas) {
+    super.onDraw(canvas)
+    drawGap(canvas, gapAbove, gapHeight / 2f)
+    drawGap(canvas, gapBelow, height - gapHeight / 2f)
+  }
+
+  private fun drawGap(canvas: Canvas, gap: String?, y: Float) {
+    if (gap.isNullOrEmpty()) return
+    val space = (width - paddingH * 2 - (gapLineMargin + dp(16f)) * 2).coerceAtLeast(0)
+    val text = TextUtils.ellipsize(gap, gapTextPaint, space.toFloat(), TextUtils.TruncateAt.END).toString()
+    val middle = width / 2f
+    val half = gapTextPaint.measureText(text) / 2 + gapLineMargin
+    canvas.drawText(text, middle, y - (gapTextPaint.ascent() + gapTextPaint.descent()) / 2, gapTextPaint)
+    canvas.drawLine(paddingH.toFloat(), y, middle - half, y, gapLinePaint)
+    canvas.drawLine(middle + half, y, (width - paddingH).toFloat(), y, gapLinePaint)
+  }
+
   /** Call when the theme object changes; rows remember the last one they applied. */
   fun applyTheme(value: ChapterListTheme) {
     if (theme === value) return
     theme = value
-    val ripple = RippleDrawable(ColorStateList.valueOf(value.rippleColor), selectedLayer, ColorDrawable(Color.WHITE))
-    // The drawer's highlight and ripple stay inside the row's 2dp margins.
-    background = if (drawer) InsetDrawable(ripple, 0, dp(DRAWER_MARGIN_V_DP), 0, dp(DRAWER_MARGIN_V_DP)) else ripple
+    ripple = RippleDrawable(ColorStateList.valueOf(value.rippleColor), selectedLayer, ColorDrawable(Color.WHITE))
+    applyBackground()
+    gapLinePaint.color = value.outlineVariant
+    gapTextPaint.color = value.onSurfaceVariant
+    invalidate()
+    edition?.setTextColor(value.outline)
     downloadButton.background =
       RippleDrawable(ColorStateList.valueOf(value.rippleColor), null, ShapeDrawable(OvalShape()))
     cover?.applyColors(value.surfaceVariant, value.onSurfaceVariant)
@@ -155,7 +240,7 @@ class ChapterRowView(
 
   /** Drawer rows: the chapter's name, and its release date when it has one. */
   fun bindDrawerRow(row: ChapterRow, formatter: ChapterRowFormatter) {
-    title.text = row.name
+    title.text = if (row.edition.isNullOrEmpty()) row.name else "${row.name} ${row.edition}"
     val date = formatter.releaseLabel(row)
     if (date.isEmpty()) {
       subtitle.visibility = GONE
@@ -182,6 +267,9 @@ class ChapterRowView(
 
   fun bindRow(row: ChapterRow, formatter: ChapterRowFormatter) {
     title.text = formatter.title(row)
+    bindEdition(formatter.edition(row))
+    bindGaps(row.gapAbove, row.gapBelow)
+    bindFaded(row.faded == true)
     val subtitleText = formatter.subtitle(row)
     if (subtitleText.isEmpty()) {
       subtitle.visibility = GONE
@@ -194,6 +282,16 @@ class ChapterRowView(
     unreadDot.visibility = if (unread) VISIBLE else GONE
     bookmark.visibility = if (bookmarked) VISIBLE else GONE
     applyTextColors()
+  }
+
+  private fun bindEdition(label: String) {
+    edition?.text = label
+    edition?.visibility = if (label.isEmpty()) GONE else VISIBLE
+  }
+
+  private fun bindFaded(faded: Boolean) {
+    val alpha = if (faded) FADED_ALPHA else 1f
+    for (view in arrayOf(title, edition, subtitle, unreadDot, bookmark)) view?.alpha = alpha
   }
 
   fun bindGroupedChapter(novelName: String, chapterTitle: String, unread: Boolean, bookmarked: Boolean) {
@@ -228,6 +326,9 @@ class ChapterRowView(
   /** Rows that aren't loaded yet: same size, no content. */
   fun bindPlaceholder() {
     title.text = null
+    bindEdition("")
+    bindGaps(null, null)
+    bindFaded(false)
     subtitle.visibility = GONE
     unreadDot.visibility = GONE
     bookmark.visibility = GONE
@@ -337,32 +438,42 @@ class ChapterRowView(
       unreadDot.measure(exact, exact)
       titleStart += unreadDot.measuredWidth + dotMarginEnd
     }
-    title.measure(exactly((end - titleStart).coerceAtLeast(0)), exact)
+    val titleSpace = (end - titleStart).coerceAtLeast(0)
+    if (edition != null && edition.visibility != GONE) {
+      // The name shrinks first; what the chapter counts as stays readable.
+      edition.measure(MeasureSpec.makeMeasureSpec(titleSpace, MeasureSpec.AT_MOST), exact)
+      val left = (titleSpace - edition.measuredWidth - dotMarginEnd).coerceAtLeast(0)
+      title.measure(MeasureSpec.makeMeasureSpec(left, MeasureSpec.AT_MOST), exact)
+    } else {
+      title.measure(exactly(titleSpace), exact)
+    }
     if (subtitle.visibility != GONE) {
       subtitle.measure(exactly((end - start).coerceAtLeast(0)), exact)
     }
-    setMeasuredDimension(width, rowHeight)
+    setMeasuredDimension(width, stripHeight(gapAbove) + rowHeight + stripHeight(gapBelow))
   }
 
   override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
     val width = r - l
-    val height = b - t
+    val contentTop = stripHeight(gapAbove)
+    val contentHeight = b - t - contentTop - stripHeight(gapBelow)
+    fun centred(childHeight: Int) = contentTop + (contentHeight - childHeight) / 2
     val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
     var start = paddingH
     var end = width - paddingH
 
     cover?.let {
-      place(it, start, (height - coverSize) / 2, width, rtl)
+      place(it, start, centred(coverSize), width, rtl)
       start += coverSize + coverMargin
     }
     if (bookmark.visibility != GONE) {
       start += bookmarkMarginStart
-      place(bookmark, start, (height - bookmark.measuredHeight) / 2, width, rtl)
+      place(bookmark, start, centred(bookmark.measuredHeight), width, rtl)
       start += bookmark.measuredWidth
     }
     if (downloadButton.visibility != GONE) {
       end -= buttonSize
-      place(downloadButton, end, (height - buttonSize) / 2, width, rtl)
+      place(downloadButton, end, centred(buttonSize), width, rtl)
     }
 
     val titleHeight = title.measuredHeight
@@ -370,7 +481,7 @@ class ChapterRowView(
       if (subtitle.visibility != GONE) subtitleMarginTop + subtitle.measuredHeight else 0
     val novel = novelTitle?.takeIf { it.visibility == VISIBLE }
     val novelHeight = novel?.measuredHeight ?: 0
-    val top = (height - titleHeight - subtitleHeight - novelHeight) / 2
+    val top = centred(titleHeight + subtitleHeight + novelHeight)
     if (novel != null) place(novel, start, top, width, rtl)
     val chapterTop = top + novelHeight
 
@@ -380,6 +491,9 @@ class ChapterRowView(
       titleStart += unreadDot.measuredWidth + dotMarginEnd
     }
     place(title, titleStart, chapterTop, width, rtl)
+    if (edition != null && edition.visibility != GONE) {
+      place(edition, titleStart + title.measuredWidth + dotMarginEnd, chapterTop, width, rtl)
+    }
     if (subtitle.visibility != GONE) {
       place(subtitle, start, top + titleHeight + subtitleMarginTop, width, rtl)
     }
@@ -412,7 +526,7 @@ class ChapterRowView(
   }
 
   /**
-   * Rows have a fixed size, and RecyclerView measures and lays out every row it
+   * Rows know their size when they are bound, and RecyclerView measures and lays out every row it
    * binds. Letting a text or visibility change bubble up would schedule a
    * layout pass of the whole list (and of the RN host) on every bind while
    * scrolling, so only mark this row for re-measure.
@@ -425,6 +539,8 @@ class ChapterRowView(
 
   companion object {
     const val ROW_HEIGHT_DP = 64f
+    const val GAP_HEIGHT_DP = 28f
+    private const val FADED_ALPHA = 0.45f
     private const val WRAP = FrameLayout.LayoutParams.WRAP_CONTENT
 
     private const val DRAWER_PADDING_H_DP = 12f

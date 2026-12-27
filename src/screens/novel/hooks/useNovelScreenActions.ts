@@ -1,3 +1,4 @@
+import type { SelectionMenuItem } from '../components/SelectionMenu';
 import { useCallback, useMemo } from 'react';
 import { Share } from 'react-native';
 import isNumber from 'lodash-es/isNumber';
@@ -222,10 +223,17 @@ export const useNovelScreenActions = ({
 
   /** The rarer ones, behind the selection bar's menu. */
   const selectionMenu = useMemo(() => {
-    const items: { title: string; onPress: () => void }[] = [];
+    const visibility: SelectionMenuItem[] = [];
+    const edition: SelectionMenuItem[] = [];
     const isLoaded = selectedIds.length === selectedChapters.length;
-    const add = (title: string, action: () => void) =>
+    const add = (
+      items: SelectionMenuItem[],
+      icon: SelectionMenuItem['icon'],
+      title: string,
+      action: () => void,
+    ) =>
       items.push({
+        icon,
         title,
         onPress: () => {
           action();
@@ -234,25 +242,41 @@ export const useNovelScreenActions = ({
       });
 
     if (!isLoaded || selectedChapters.some(chapter => !chapter.hidden)) {
-      add(getString('novelScreen.selection.hide'), () =>
-        setChaptersHidden(selectedIds, true),
+      add(
+        visibility,
+        'eye-off-outline',
+        getString('novelScreen.selection.hide'),
+        () => setChaptersHidden(selectedIds, true),
       );
     }
     if (selectedChapters.some(chapter => chapter.hidden)) {
-      add(getString('novelScreen.selection.unhide'), () =>
-        setChaptersHidden(selectedIds, false),
+      add(
+        visibility,
+        'eye-outline',
+        getString('novelScreen.selection.unhide'),
+        () => setChaptersHidden(selectedIds, false),
       );
     }
-    items.push({
-      title: getString('novelScreen.selection.edition'),
+    edition.push({
+      icon: 'pencil-outline',
+      title: getString('novelScreen.selection.setEdition'),
       onPress: () => openChapterEdition(selectedIds),
     });
     if (selectedChapters.some(chapter => getChapterEdition(chapter))) {
-      add(getString('novelScreen.selection.clearEdition'), () =>
-        setChapterEditions(selectedIds.map(chapterId => ({ chapterId }))),
+      add(
+        edition,
+        'pencil-off-outline',
+        getString('novelScreen.selection.clearEdition'),
+        () => setChapterEditions(selectedIds.map(chapterId => ({ chapterId }))),
       );
     }
-    return items;
+    return [
+      {
+        title: getString('novelScreen.selection.visibility'),
+        items: visibility,
+      },
+      { title: getString('novelScreen.selection.edition'), items: edition },
+    ].filter(({ items }) => items.length > 0);
   }, [
     clearSelection,
     openChapterEdition,

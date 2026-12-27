@@ -71,6 +71,7 @@ class ChapterListView(reactContext: ThemedReactContext) :
     store = id?.let { ChapterListStoreRegistry.get(it) }
     store?.model?.addListener(this)
     adapter.model = store?.model
+    updateRowOffsets()
     onContentChanged()
     applyInitialPosition()
     postHighlightUpdate()
@@ -91,6 +92,7 @@ class ChapterListView(reactContext: ThemedReactContext) :
       } else {
         (ChapterRowView.ROW_HEIGHT_DP * resources.displayMetrics.density).roundToInt()
       }
+    updateRowOffsets()
     setRefreshEnabled(!isDrawer)
     recyclerView.recycledViewPool.setMaxRecycledViews(ChapterListAdapter.TYPE_DRAWER_ROW, ROW_POOL_SIZE)
     highlightVisibility.reset()
@@ -258,6 +260,7 @@ class ChapterListView(reactContext: ThemedReactContext) :
   // --- Model listener: keep scroll metrics in step with the row count ---
 
   override fun onReset() {
+    updateRowOffsets()
     onContentChanged()
     applyInitialPosition()
     highlightVisibility.reset()
@@ -267,10 +270,21 @@ class ChapterListView(reactContext: ThemedReactContext) :
 
   // Loaded rows (and setHighlighted) can make the highlighted position known.
   override fun onRangeChanged(start: Int, count: Int, payload: Any?) {
+    if (payload == null && updateRowOffsets()) onContentChanged()
     if (payload == null || payload === ChapterListModel.Payload.HIGHLIGHT) postHighlightUpdate()
   }
 
+  /** Rows with a "Missing 3 chapters" strip are taller. True when the heights changed. */
+  private fun updateRowOffsets(): Boolean {
+    val gapHeight = (ChapterRowView.GAP_HEIGHT_DP * resources.displayMetrics.density).roundToInt()
+    val offsets = if (drawer) null else store?.model?.rowOffsets(rowHeight, gapHeight)
+    if (offsets.contentEquals(recyclerView.rowOffsets)) return false
+    recyclerView.rowOffsets = offsets
+    return true
+  }
+
   override fun onRangeInserted(start: Int, count: Int) {
+    updateRowOffsets()
     onContentChanged()
     applyInitialPosition()
     postHighlightUpdate()

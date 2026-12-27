@@ -37,6 +37,8 @@ export type SearchResult = {
   coverImage: string;
   /** The total number of chapters for this entry which may not be available */
   totalChapters?: number;
+  /** Its status in your list, null when it isn't there; for trackers that tell. */
+  libraryStatus?: UserListStatus | null;
 };
 
 export type UserListEntry = {

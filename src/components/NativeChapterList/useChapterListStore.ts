@@ -5,11 +5,13 @@ import {
   type ChapterRow,
 } from '@modules/nitro-chapter-list';
 import type { ChapterInfo } from '@database/types';
+import type { ChapterGap } from '@utils/chapterEdition';
 import {
   type ChapterListSnapshot,
   planChapterListSync,
   sameIdSet,
   toChapterRow,
+  withChapterGap,
 } from './chapterListSync';
 
 interface UseChapterListStoreOptions {
@@ -19,6 +21,8 @@ interface UseChapterListStoreOptions {
   totalChapters: number;
   /** Changes whenever the list is replaced (novel, page, sort, filter). */
   dataKey: string;
+  /** Chapter numbers nobody has, next to the chapters they are missing from. */
+  gaps?: ReadonlyMap<number, ChapterGap>;
   selectedIds: ReadonlySet<number>;
   downloadingIds: ReadonlySet<number>;
   /** The highlighted chapter (the reader drawer's current one); none when undefined. */
@@ -39,6 +43,7 @@ export const useChapterListStore = ({
   chapters,
   totalChapters,
   dataKey,
+  gaps,
   selectedIds,
   downloadingIds,
   highlightedId,
@@ -72,7 +77,7 @@ export const useChapterListStore = ({
         built++;
         cache.set(chapter, row);
       }
-      return row;
+      return withChapterGap(row, gaps?.get(chapter.id));
     });
     const next: ChapterListSnapshot = {
       key: dataKey,
@@ -104,7 +109,7 @@ export const useChapterListStore = ({
         end: performance.now(),
       });
     }
-  }, [store, chapters, totalChapters, dataKey]);
+  }, [store, chapters, totalChapters, dataKey, gaps]);
 
   useLayoutEffect(() => {
     if (!sameIdSet(synced.current.selected, selectedIds)) {

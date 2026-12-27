@@ -64,6 +64,7 @@ const makeChapter = (
   recognizedNumber: null,
   hidden: false,
   duplicate: false,
+  excluded: false,
   editionVolume: null,
   editionStart: null,
   editionEnd: null,

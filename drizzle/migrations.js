@@ -11,6 +11,7 @@ import m0007 from './20261201101744_downloaded_chapter_index/migration.sql';
 import m0008 from './20261207194930_blushing_barracuda/migration.sql';
 import m0009 from './20261217210358_panoramic_iron_monger/migration.sql';
 import m0010 from './20261226224328_thick_nitro/migration.sql';
+import m0011 from './20261227005607_massive_warstar/migration.sql';
 
 export default {
   migrations: {
@@ -25,5 +26,6 @@ export default {
     '20261207194930_blushing_barracuda': m0008,
     '20261217210358_panoramic_iron_monger': m0009,
     '20261226224328_thick_nitro': m0010,
+    '20261227005607_massive_warstar': m0011,
   },
 };

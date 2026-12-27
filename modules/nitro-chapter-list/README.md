@@ -75,6 +75,9 @@ the view, adapter, model and formatter; only the props below differ.
   date, so `dateFormat` and `relativeTimestamps` apply and the parity fixture
   covers it. Unread rows use `onSurface` / `onSurfaceVariant`, read ones
   `outline`.
+  Novel rows can carry a 28dp strip above or below the chapter ("Missing 3
+  chapters", `ChapterRow.gapAbove` / `gapBelow`); drawer rows leave it out.
+  `ChapterListModel.rowOffsets` then gives `ListMetrics` the top of every row.
 - **Highlight.** `ChapterListStore.setHighlighted(id?)` marks the current
   chapter: a `secondaryContainer` background with `onSecondaryContainer` text.
   It's a payload bind (`ChapterListModel.Payload.HIGHLIGHT`), so only the old

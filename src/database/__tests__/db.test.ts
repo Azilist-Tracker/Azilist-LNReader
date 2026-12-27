@@ -837,6 +837,7 @@ describe('production migrations', () => {
         '20261207194930_blushing_barracuda',
         '20261217210358_panoramic_iron_monger',
         '20261226224328_thick_nitro',
+        '20261227005607_massive_warstar',
       ]);
       expect(
         sqlite

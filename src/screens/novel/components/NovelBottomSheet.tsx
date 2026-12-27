@@ -1,5 +1,6 @@
 import { compareStrings } from '@utils/compareStrings';
 import React, {
+  type ReactNode,
   useCallback,
   useEffect,
   useState,
@@ -35,12 +36,53 @@ import { useAppSettings } from '@hooks/persisted';
 import { useNovelActions, useNovelValue } from '@screens/novel/NovelContext';
 import { getHiddenChapterIds } from '@database/queries/ChapterMarkQueries';
 
-const SNAP_POINTS = [290];
+const SHEET_HEIGHT = 440;
+const SNAP_POINTS = [SHEET_HEIGHT];
 
 interface ChaptersSettingsSheetProps {
   bottomSheetRef: React.RefObject<BottomSheetRef | null>;
   theme: ThemeColors;
 }
+
+/** One kind of option, set apart from the ones around it. */
+const FilterGroup = ({
+  title,
+  description,
+  first,
+  theme,
+  children,
+}: {
+  title: string;
+  description?: string;
+  first?: boolean;
+  theme: ThemeColors;
+  children: ReactNode;
+}) => (
+  <View
+    style={
+      first
+        ? styles.group
+        : [
+            styles.group,
+            styles.dividedGroup,
+            { borderTopColor: theme.outlineVariant },
+          ]
+    }
+  >
+    <Text
+      accessibilityRole="header"
+      style={[styles.sectionHeader, { color: theme.primary }]}
+    >
+      {title}
+    </Text>
+    {description ? (
+      <Text style={[styles.description, { color: theme.onSurfaceVariant }]}>
+        {description}
+      </Text>
+    ) : null}
+    {children}
+  </View>
+);
 
 type SettingsRoute = {
   key: 'first' | 'second' | 'third';
@@ -121,66 +163,83 @@ const ChaptersSettingsSheet = ({
   const renderFilters = useCallback(
     () => (
       <ScrollView ref={filtersScrollRef} style={styles.flex}>
-        <Checkbox
+        <FilterGroup
+          first
           theme={theme}
-          label={getString('novelScreen.bottomSheet.filters.downloaded')}
-          status={getChapterFilterState('downloaded')}
-          onPress={() => {
-            cycleChapterFilter('downloaded');
-          }}
-        />
-        <Checkbox
+          title={getString('novelScreen.bottomSheet.filters.showOnly')}
+        >
+          <Checkbox
+            theme={theme}
+            label={getString('novelScreen.bottomSheet.filters.downloaded')}
+            status={getChapterFilterState('downloaded')}
+            onPress={() => {
+              cycleChapterFilter('downloaded');
+            }}
+          />
+          <Checkbox
+            theme={theme}
+            label={getString('novelScreen.bottomSheet.filters.unread')}
+            status={unreadStatus}
+            onPress={() => {
+              switch (readStatus) {
+                case 'indeterminate':
+                  setChapterFilterValue('read', 'ON');
+                  break;
+                case true:
+                  setChapterFilterValue('read', 'OFF');
+                  break;
+                default:
+                  setChapterFilterValue('read', 'INDETERMINATE');
+              }
+            }}
+          />
+          <Checkbox
+            theme={theme}
+            label={getString('novelScreen.bottomSheet.filters.bookmarked')}
+            status={getChapterFilterState('bookmarked')}
+            onPress={() => {
+              cycleChapterFilter('bookmarked');
+            }}
+          />
+        </FilterGroup>
+        <FilterGroup
           theme={theme}
-          label={getString('novelScreen.bottomSheet.filters.unread')}
-          status={unreadStatus}
-          onPress={() => {
-            switch (readStatus) {
-              case 'indeterminate':
-                setChapterFilterValue('read', 'ON');
-                break;
-              case true:
-                setChapterFilterValue('read', 'OFF');
-                break;
-              default:
-                setChapterFilterValue('read', 'INDETERMINATE');
+          title={getString('novelScreen.bottomSheet.filters.duplicates')}
+          description={getString(
+            'novelScreen.bottomSheet.filters.duplicatesDescription',
+          )}
+        >
+          <Checkbox
+            theme={theme}
+            label={getString('novelScreen.bottomSheet.filters.hideDuplicates')}
+            status={!!hideDuplicates}
+            onPress={() =>
+              setHideDuplicates(hideDuplicates ? undefined : 'first')
             }
-          }}
-        />
-        <Checkbox
-          theme={theme}
-          label={getString('novelScreen.bottomSheet.filters.bookmarked')}
-          status={getChapterFilterState('bookmarked')}
-          onPress={() => {
-            cycleChapterFilter('bookmarked');
-          }}
-        />
-        <Checkbox
-          theme={theme}
-          label={getString('novelScreen.bottomSheet.filters.hideDuplicates')}
-          status={!!hideDuplicates}
-          onPress={() =>
-            setHideDuplicates(hideDuplicates ? undefined : 'first')
-          }
-        />
-        {hideDuplicates ? (
-          <View style={styles.nested}>
-            {(['first', 'last'] as const).map(keep => (
-              <RadioButton
-                key={keep}
-                theme={theme}
-                label={getString(
-                  keep === 'first'
-                    ? 'novelScreen.bottomSheet.filters.keepFirst'
-                    : 'novelScreen.bottomSheet.filters.keepLast',
-                )}
-                status={hideDuplicates === keep}
-                onPress={() => setHideDuplicates(keep)}
-              />
-            ))}
-          </View>
-        ) : null}
+          />
+          {hideDuplicates ? (
+            <View style={styles.nested}>
+              {(['first', 'last'] as const).map(keep => (
+                <RadioButton
+                  key={keep}
+                  theme={theme}
+                  label={getString(
+                    keep === 'first'
+                      ? 'novelScreen.bottomSheet.filters.keepFirst'
+                      : 'novelScreen.bottomSheet.filters.keepLast',
+                  )}
+                  status={hideDuplicates === keep}
+                  onPress={() => setHideDuplicates(keep)}
+                />
+              ))}
+            </View>
+          ) : null}
+        </FilterGroup>
         {hiddenIds.length > 0 ? (
-          <>
+          <FilterGroup
+            theme={theme}
+            title={getString('novelScreen.bottomSheet.filters.hidden')}
+          >
             <Checkbox
               theme={theme}
               label={getString('novelScreen.bottomSheet.filters.showHidden', {
@@ -195,37 +254,44 @@ const ChaptersSettingsSheet = ({
               style={styles.unhideAll}
               onPress={() => void setChaptersHidden(hiddenIds, false)}
             >
+              <MaterialCommunityIcons
+                name="eye-outline"
+                color={theme.primary}
+                size={24}
+              />
               <Text style={{ color: theme.primary }}>
                 {getString('novelScreen.bottomSheet.filters.unhideAll')}
               </Text>
             </Pressable>
-          </>
+          </FilterGroup>
         ) : null}
         {scanlators.length > 0 && (
-          <View style={styles.scanlatorsContainer}>
+          <FilterGroup
+            theme={theme}
+            title={getString('novelScreen.bottomSheet.filters.groups')}
+          >
             <Pressable
+              accessibilityRole="button"
+              android_ripple={{ color: theme.rippleColor }}
               style={styles.scanlatorHeader}
               onPress={() => {
                 setTempExcludedScanlators(excludedScanlators);
                 setScanlatorsModalVisible(true);
               }}
             >
-              <Text
-                style={[
-                  styles.sectionHeader,
-                  { color: theme.onSurfaceVariant, flex: 1 },
-                ]}
-              >
+              <Text style={[styles.flex, { color: theme.onSurface }]}>
                 {getString('novelScreen.bottomSheet.filters.scanlators')}
+                {excludedScanlators.length
+                  ? ` (${excludedScanlators.length})`
+                  : ''}
               </Text>
               <MaterialCommunityIcons
                 name="chevron-right"
                 color={theme.onSurfaceVariant}
                 size={20}
-                style={styles.chevron}
               />
             </Pressable>
-          </View>
+          </FilterGroup>
         )}
       </ScrollView>
     ),
@@ -449,7 +515,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   tabView: {
-    height: 290,
+    height: SHEET_HEIGHT,
   },
   flex: {
     flex: 1,
@@ -462,29 +528,35 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 4,
-    fontSize: 12,
-    fontWeight: 'bold',
+    fontSize: 14,
+    fontWeight: '600',
   },
-  scanlatorsContainer: {
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(128,128,128,0.2)',
-    marginTop: 8,
-    paddingBottom: 16,
+  group: {
+    paddingBottom: 8,
+  },
+  dividedGroup: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  description: {
+    fontSize: 12,
+    paddingHorizontal: 16,
+    paddingBottom: 4,
   },
   scanlatorHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingRight: 16,
+    minHeight: 48,
+    paddingHorizontal: 16,
   },
   nested: {
     paddingLeft: 24,
   },
   unhideAll: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 12,
     paddingHorizontal: 16,
     paddingVertical: 12,
-  },
-  chevron: {
-    marginTop: 8,
   },
   scanlatorModalContent: {
     padding: 20,

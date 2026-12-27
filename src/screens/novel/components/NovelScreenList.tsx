@@ -235,10 +235,18 @@ const NovelScreenList = ({
     [showChapterTitles, dateFormat, relativeTimestamps],
   );
 
+  const missingChapters = useMissingChapters({
+    novelId: hasNovel ? novelId : undefined,
+    chapters: listChapters,
+    complete: listChapters.length >= totalChapters,
+    page: pages.length > 1 ? pages[pageIndex] : undefined,
+  });
+
   const storeId = useChapterListStore({
     chapters: listChapters,
     totalChapters,
     dataKey: chapterSetKey,
+    gaps: missingChapters.gaps,
     selectedIds,
     downloadingIds: hasNovel ? downloadingChapterIds : NO_IDS,
     onStaleRows: (_start, end) => requestUpTo(end - 1),
@@ -250,10 +258,11 @@ const NovelScreenList = ({
     [requestUpTo],
   );
 
-  const missingChapters = useMissingChapters(
-    hasNovel && pages.length <= 1 ? novelId : undefined,
-    chapters,
-  );
+  const filtered =
+    filter.length > 0 ||
+    !!novelSettings.hideDuplicates ||
+    !!novelSettings.excludedScanlators?.length ||
+    missingChapters.hasHidden;
 
   // --- Stable callbacks ---
 
@@ -414,7 +423,7 @@ const NovelScreenList = ({
         <NovelInfoHeader
           deleteDownloadSnackbar={deleteDownloadSnackbar}
           fetching={fetching}
-          filter={filter}
+          filtered={filtered}
           firstUnreadChapter={firstUnreadChapter}
           isLoading={loading}
           lastRead={lastRead}
@@ -425,7 +434,7 @@ const NovelScreenList = ({
           saveNovelCover={saveNovelCover}
           theme={theme}
           totalChapters={batchInformation.totalChapters}
-          missingChapters={missingChapters}
+          missingChapters={missingChapters.count}
           trackerSheetRef={trackerSheetRef}
         />
         {paginationControl}
@@ -435,7 +444,7 @@ const NovelScreenList = ({
     [
       deleteDownloadSnackbar,
       fetching,
-      filter,
+      filtered,
       firstUnreadChapter,
       loading,
       lastRead,
@@ -445,7 +454,7 @@ const NovelScreenList = ({
       saveNovelCover,
       theme,
       batchInformation.totalChapters,
-      missingChapters,
+      missingChapters.count,
       paginationControl,
       showSkeleton,
     ],

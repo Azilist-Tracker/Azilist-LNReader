@@ -48,13 +48,14 @@ const MIGRATION_STATEMENTS = [
 	recognizedNumber real,
 	hidden integer DEFAULT false,
 	duplicate integer DEFAULT false,
+	excluded integer DEFAULT false,
 	editionVolume integer,
 	editionStart real,
 	editionEnd real
 )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS chapter_novel_path_unique ON Chapter (novelId, path)`,
   `CREATE INDEX IF NOT EXISTS chapterNovelIdIndex ON Chapter (novelId, position, page, id)`,
-  `CREATE INDEX IF NOT EXISTS chapterNovelVisibleIndex ON Chapter (novelId, unread, hidden, duplicate)`,
+  `CREATE INDEX IF NOT EXISTS chapterNovelShownIndex ON Chapter (novelId, unread, hidden, duplicate, excluded)`,
   `CREATE TABLE IF NOT EXISTS Novel (
 	id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	path text NOT NULL,

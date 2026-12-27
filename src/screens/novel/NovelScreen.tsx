@@ -223,7 +223,7 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
                 iconColor={theme.onBackground}
                 onPress={selectAll}
               />
-              <SelectionMenu items={selectionMenu} />
+              <SelectionMenu groups={selectionMenu} />
             </Animated.View>
           )}
         </Portal>

@@ -220,7 +220,7 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
             />
             {getAuthenticatedTrackers().length ? (
               <>
-                <List.SubHeader theme={theme}>
+                <List.SubHeader divided theme={theme}>
                   {getString('trackingScreen.progress')}
                 </List.SubHeader>
                 <SwitchItem
@@ -247,7 +247,11 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
                     setSyncFromTrackers(!syncFromTrackers);
                   }}
                 />
+                <List.SubHeader divided theme={theme}>
+                  {getString('trackingScreen.waiting.group')}
+                </List.SubHeader>
                 <List.Item
+                  icon="cloud-upload-outline"
                   title={getString('trackingScreen.waiting.title')}
                   description={
                     waitingCount
@@ -259,13 +263,18 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
                   onPress={() => navigation.navigate('WaitingUpdates')}
                   theme={theme}
                 />
+                <List.SubHeader divided theme={theme}>
+                  {getString('trackingScreen.library')}
+                </List.SubHeader>
                 <List.Item
+                  icon="link-variant-off"
                   title={getString('trackingScreen.unlinked.title')}
                   description={getString('trackingScreen.unlinked.description')}
                   onPress={() => navigation.navigate('TrackerUnlinked')}
                   theme={theme}
                 />
                 <List.Item
+                  icon="playlist-plus"
                   title={getString('trackingScreen.readingList.title')}
                   description={getString(
                     'trackingScreen.readingList.description',
@@ -292,7 +301,7 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
               getTrackerAuth('Kitsu')?.auth?.expiresAt &&
               getTrackerAuth('Kitsu')!.auth.expiresAt < new Date(now)) ? (
               <>
-                <List.SubHeader theme={theme}>
+                <List.SubHeader divided theme={theme}>
                   {getString('common.settings')}
                 </List.SubHeader>
                 {isTrackerAuthenticated('MyAnimeList') &&

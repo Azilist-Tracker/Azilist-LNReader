@@ -1,4 +1,6 @@
 import { useTheme } from '@hooks/persisted';
+import MaterialDesignIcons from '@react-native-vector-icons/material-design-icons';
+import type { MaterialDesignIconName } from '@type/icon';
 import React, {
   useCallback,
   useLayoutEffect,
@@ -12,6 +14,7 @@ import {
   Pressable,
   StyleProp,
   StyleSheet,
+  Text,
   TextStyle,
   View,
   ViewStyle,
@@ -43,23 +46,26 @@ interface MenuProps {
 
 interface MenuItemProps {
   title: string;
+  icon?: MaterialDesignIconName;
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
   titleStyle?: StyleProp<TextStyle>;
+}
+
+interface MenuHeaderProps {
+  title: string;
+  /** A line above, for every group but the first. */
+  divided?: boolean;
 }
 
 // Everything that subscribes to window, inset or theme changes lives in the
 // popup, which only mounts while the menu is open. Closed menus sit in list
 // rows (e.g. every downloaded chapter), so they should cost no more than the
 // anchor itself.
-const Menu: React.FC<MenuProps> & { Item: React.FC<MenuItemProps> } = ({
-  visible,
-  onDismiss,
-  anchor,
-  contentStyle,
-  children,
-  fullWidth,
-}) => {
+const Menu: React.FC<MenuProps> & {
+  Item: React.FC<MenuItemProps>;
+  Header: React.FC<MenuHeaderProps>;
+} = ({ visible, onDismiss, anchor, contentStyle, children, fullWidth }) => {
   const anchorRef = useRef<HostInstance>(null);
 
   return (
@@ -203,6 +209,7 @@ const MenuPopup = ({
 
 const MenuItem: React.FC<MenuItemProps> = ({
   title,
+  icon,
   onPress,
   style,
   titleStyle,
@@ -216,6 +223,9 @@ const MenuItem: React.FC<MenuItemProps> = ({
       onPress={onPress}
       android_ripple={{ color: theme.rippleColor, foreground: true }}
     >
+      {icon ? (
+        <MaterialDesignIcons name={icon} size={24} color={theme.onSurface} />
+      ) : null}
       <Animated.Text
         style={[styles.menuItemText, { color: theme.onSurface }, titleStyle]}
       >
@@ -225,7 +235,31 @@ const MenuItem: React.FC<MenuItemProps> = ({
   );
 };
 
+/** The name of a group of items. */
+const MenuHeader: React.FC<MenuHeaderProps> = ({ title, divided }) => {
+  const theme = useTheme();
+
+  return (
+    <View
+      style={
+        divided && [
+          styles.menuDivider,
+          { borderTopColor: theme.outlineVariant },
+        ]
+      }
+    >
+      <Text
+        accessibilityRole="header"
+        style={[styles.menuHeader, { color: theme.primary }]}
+      >
+        {title}
+      </Text>
+    </View>
+  );
+};
+
 Menu.Item = MenuItem;
+Menu.Header = MenuHeader;
 
 const styles = StyleSheet.create({
   modal: {
@@ -249,11 +283,24 @@ const styles = StyleSheet.create({
   menuContent: {
     paddingVertical: 8,
   },
+  menuDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    marginTop: 8,
+    paddingTop: 8,
+  },
+  menuHeader: {
+    fontSize: 12,
+    fontWeight: '600',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
   menuItem: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 12,
     paddingHorizontal: 12,
     paddingVertical: 8,
     minHeight: 48,
-    justifyContent: 'center',
   },
   menuItemText: {
     fontSize: 14,

@@ -53,6 +53,9 @@ class ChapterRowFormatter(
   fun title(row: ChapterRow): String =
     if (format.showChapterTitles) row.name else format.chapterTitleTemplate.replace("%{num}", row.numberText)
 
+  /** The label after the name; "Chapter 5" already says the number a chapter counts as. */
+  fun edition(row: ChapterRow): String = if (format.showChapterTitles) row.edition.orEmpty() else ""
+
   fun subtitle(row: ChapterRow): String {
     parts.setLength(0)
     val releaseTime = row.releaseTime

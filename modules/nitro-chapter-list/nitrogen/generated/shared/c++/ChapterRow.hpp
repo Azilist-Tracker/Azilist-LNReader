@@ -50,10 +50,14 @@ namespace margelo::nitro::nitrochapterlist {
     bool unread     SWIFT_PRIVATE;
     bool bookmarked     SWIFT_PRIVATE;
     bool downloaded     SWIFT_PRIVATE;
+    std::optional<std::string> edition     SWIFT_PRIVATE;
+    std::optional<bool> faded     SWIFT_PRIVATE;
+    std::optional<std::string> gapAbove     SWIFT_PRIVATE;
+    std::optional<std::string> gapBelow     SWIFT_PRIVATE;
 
   public:
     ChapterRow() = default;
-    explicit ChapterRow(double id, std::string name, std::string numberText, std::optional<double> releaseTime, std::string releaseText, std::string scanlator, double progress, bool unread, bool bookmarked, bool downloaded): id(id), name(name), numberText(numberText), releaseTime(releaseTime), releaseText(releaseText), scanlator(scanlator), progress(progress), unread(unread), bookmarked(bookmarked), downloaded(downloaded) {}
+    explicit ChapterRow(double id, std::string name, std::string numberText, std::optional<double> releaseTime, std::string releaseText, std::string scanlator, double progress, bool unread, bool bookmarked, bool downloaded, std::optional<std::string> edition, std::optional<bool> faded, std::optional<std::string> gapAbove, std::optional<std::string> gapBelow): id(id), name(name), numberText(numberText), releaseTime(releaseTime), releaseText(releaseText), scanlator(scanlator), progress(progress), unread(unread), bookmarked(bookmarked), downloaded(downloaded), edition(edition), faded(faded), gapAbove(gapAbove), gapBelow(gapBelow) {}
 
   public:
     friend bool operator==(const ChapterRow& lhs, const ChapterRow& rhs) = default;
@@ -78,7 +82,11 @@ namespace margelo::nitro {
         JSIConverter<double>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "progress"))),
         JSIConverter<bool>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "unread"))),
         JSIConverter<bool>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "bookmarked"))),
-        JSIConverter<bool>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "downloaded")))
+        JSIConverter<bool>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "downloaded"))),
+        JSIConverter<std::optional<std::string>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "edition"))),
+        JSIConverter<std::optional<bool>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "faded"))),
+        JSIConverter<std::optional<std::string>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "gapAbove"))),
+        JSIConverter<std::optional<std::string>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "gapBelow")))
       );
     }
     static inline jsi::Value toJSI(jsi::Runtime& runtime, const margelo::nitro::nitrochapterlist::ChapterRow& arg) {
@@ -93,6 +101,10 @@ namespace margelo::nitro {
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "unread"), JSIConverter<bool>::toJSI(runtime, arg.unread));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "bookmarked"), JSIConverter<bool>::toJSI(runtime, arg.bookmarked));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "downloaded"), JSIConverter<bool>::toJSI(runtime, arg.downloaded));
+      obj.setProperty(runtime, PropNameIDCache::get(runtime, "edition"), JSIConverter<std::optional<std::string>>::toJSI(runtime, arg.edition));
+      obj.setProperty(runtime, PropNameIDCache::get(runtime, "faded"), JSIConverter<std::optional<bool>>::toJSI(runtime, arg.faded));
+      obj.setProperty(runtime, PropNameIDCache::get(runtime, "gapAbove"), JSIConverter<std::optional<std::string>>::toJSI(runtime, arg.gapAbove));
+      obj.setProperty(runtime, PropNameIDCache::get(runtime, "gapBelow"), JSIConverter<std::optional<std::string>>::toJSI(runtime, arg.gapBelow));
       return obj;
     }
     static inline bool canConvert(jsi::Runtime& runtime, const jsi::Value& value) {
@@ -113,6 +125,10 @@ namespace margelo::nitro {
       if (!JSIConverter<bool>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "unread")))) return false;
       if (!JSIConverter<bool>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "bookmarked")))) return false;
       if (!JSIConverter<bool>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "downloaded")))) return false;
+      if (!JSIConverter<std::optional<std::string>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "edition")))) return false;
+      if (!JSIConverter<std::optional<bool>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "faded")))) return false;
+      if (!JSIConverter<std::optional<std::string>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "gapAbove")))) return false;
+      if (!JSIConverter<std::optional<std::string>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "gapBelow")))) return false;
       return true;
     }
   };

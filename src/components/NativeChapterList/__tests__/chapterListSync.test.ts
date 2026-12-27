@@ -59,6 +59,17 @@ describe('planChapterListSync', () => {
     ]);
   });
 
+  it.each([{ gapAbove: 'Missing 2 chapters' }, { faded: true }])(
+    'patches a row that gains %p',
+    change => {
+      const prev = rows(1, 2);
+      const changed = { ...prev[1], ...change };
+      expect(
+        planChapterListSync(snapshot(prev), snapshot([prev[0], changed])),
+      ).toEqual([{ type: 'updateRows', rows: [changed] }]);
+    },
+  );
+
   it('patches and appends in one sync', () => {
     const prev = rows(1, 2);
     const edited = { ...prev[0], downloaded: true };

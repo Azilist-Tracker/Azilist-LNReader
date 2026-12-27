@@ -32,6 +32,8 @@ export const chapter = sqliteTable(
     // Azit: hidden by hand, and hidden as the copy of another chapter.
     hidden: integer('hidden', { mode: 'boolean' }).default(false),
     duplicate: integer('duplicate', { mode: 'boolean' }).default(false),
+    // Azit: from a translator group the novel's settings leave out.
+    excluded: integer('excluded', { mode: 'boolean' }).default(false),
     // Azit: chapter edition, the number (or volumes) the chapter counts as.
     editionVolume: integer('editionVolume', { mode: 'boolean' }),
     editionStart: real('editionStart'),
@@ -52,11 +54,12 @@ export const chapter = sqliteTable(
     // instead of scans over a novel's (or every) chapter.
     index('chapterNovelUnreadIndex').on(table.novelId, table.unread),
     // Azit: the same counts, for the chapters the list shows.
-    index('chapterNovelVisibleIndex').on(
+    index('chapterNovelShownIndex').on(
       table.novelId,
       table.unread,
       table.hidden,
       table.duplicate,
+      table.excluded,
     ),
     index('chapterNovelReadTimeIndex')
       .on(table.novelId, table.readTime)

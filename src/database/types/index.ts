@@ -53,6 +53,8 @@ export interface ChapterInfo {
   hidden?: boolean | null;
   /** Hidden as the copy of another chapter with the same number. */
   duplicate?: boolean | null;
+  /** From a translator group the novel's settings leave out. */
+  excluded?: boolean | null;
   /** Chapter edition: what the chapter counts as instead of its own number. */
   editionVolume?: boolean | null;
   editionStart?: number | null;

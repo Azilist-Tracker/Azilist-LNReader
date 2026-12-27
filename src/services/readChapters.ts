@@ -27,7 +27,7 @@ const withHiddenCopies = (
   return chapters.filter(
     chapter =>
       ids.has(chapter.id) ||
-      ((chapter.duplicate || chapter.hidden) &&
+      ((chapter.duplicate || chapter.hidden || chapter.excluded) &&
         read.some(
           other =>
             other.page === chapter.page &&
@@ -54,6 +54,8 @@ export const deletePendingChapters = async (): Promise<void> => {
     return;
   }
   MMKVStorage.remove(PENDING_KEY);
+  // A file that can't be deleted now is tried again the next time.
+  const kept: PendingChapter[] = [];
   const byNovel = new Map<number, PendingChapter[]>();
   pending.forEach(chapter =>
     byNovel.set(chapter.novelId, [
@@ -66,7 +68,13 @@ export const deletePendingChapters = async (): Promise<void> => {
       chapters[0].pluginId,
       novelId,
       chapters.map(chapter => chapter.chapterId),
-    ).catch(() => undefined);
+    ).catch(() => kept.push(...chapters));
+  }
+  if (kept.length) {
+    setMMKVObject(PENDING_KEY, [
+      ...kept,
+      ...(getMMKVObject<PendingChapter[]>(PENDING_KEY) ?? []),
+    ]);
   }
 };
 
@@ -77,7 +85,9 @@ const queueDeletion = async (novel: NovelInfo, chapter: ChapterInfo) => {
   }
   const chapters = await getChapterNumbers(novel.id);
   const listed = chapters.filter(
-    item => item.id === chapter.id || (!item.hidden && !item.duplicate),
+    item =>
+      item.id === chapter.id ||
+      (!item.hidden && !item.duplicate && !item.excluded),
   );
   const position = listed.findIndex(item => item.id === chapter.id);
   const done = listed[position - deleteAfterReadSlots];

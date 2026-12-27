@@ -97,6 +97,9 @@ export const createChapterRowFormatter = (
       format.showChapterTitles
         ? row.name
         : format.chapterTitleTemplate.replace('%{num}', row.numberText),
+    /** "Chapter 5" already says the number a chapter counts as */
+    edition: (row: ChapterRow) =>
+      format.showChapterTitles ? (row.edition ?? '') : '',
     subtitle: (row: ChapterRow) => {
       const parts: string[] = [];
       const release = releaseLabel(row);

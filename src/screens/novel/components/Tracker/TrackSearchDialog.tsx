@@ -11,6 +11,7 @@ import {
   StyleSheet,
   Text,
   TextInputSubmitEditingEvent,
+  View,
 } from 'react-native';
 import { TextInput, TouchableRipple } from 'react-native-paper';
 import MaterialCommunityIcons from '@react-native-vector-icons/material-design-icons';
@@ -20,6 +21,7 @@ import { Dialog, NovelCoverImage } from '@components';
 import { getTracker, useTheme } from '@hooks/persisted';
 import { getString } from '@i18n/translations';
 import { SearchResult } from '@services/Trackers';
+import { getStatusLabel } from './constants';
 import { TrackSearchDialogProps } from './types';
 import { showToast } from '@utils/showToast';
 import { getErrorMessage } from '@utils/error';
@@ -222,17 +224,35 @@ const TrackSearchDialog: React.FC<TrackSearchDialogProps> = ({
               iconSize={28}
               style={styles.coverImage}
             />
-            <Text
-              style={[styles.resultText, { color: theme.onSurface }]}
-              numberOfLines={3}
-            >
-              {item.title}
-            </Text>
+            <View style={styles.result}>
+              <Text
+                style={[styles.resultText, { color: theme.onSurface }]}
+                numberOfLines={3}
+              >
+                {item.title}
+              </Text>
+              {item.libraryStatus === undefined ? null : (
+                <Text
+                  style={{
+                    color: item.libraryStatus
+                      ? theme.primary
+                      : theme.onSurfaceVariant,
+                  }}
+                >
+                  {item.libraryStatus
+                    ? getString('trackingScreen.search.inLibrary', {
+                        name: tracker.name,
+                        status: getStatusLabel(item.libraryStatus),
+                      })
+                    : getString('trackingScreen.search.notInLibrary')}
+                </Text>
+              )}
+            </View>
           </>
         </TouchableRipple>
       );
     },
-    [selectedNovel, handleSelectNovel, theme],
+    [selectedNovel, handleSelectNovel, theme, tracker.name],
   );
 
   return (
@@ -330,13 +350,15 @@ const styles = StyleSheet.create({
   loader: {
     margin: 16,
   },
-  resultText: {
+  result: {
     flex: 1,
-    flexWrap: 'wrap',
+    gap: 4,
+    marginStart: 20,
+    paddingEnd: 8,
+    paddingVertical: 8,
+  },
+  resultText: {
     fontSize: 16,
-    marginLeft: 20,
-    padding: 8,
-    paddingLeft: 0,
   },
   resultsList: {
     flexGrow: 1,

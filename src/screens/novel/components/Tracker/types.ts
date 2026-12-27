@@ -61,6 +61,8 @@ export interface TrackedItemCardProps {
   onSetValue?: (field: 'volume' | 'startedOn' | 'finishedOn') => void;
   onRefresh: () => void;
   onOpen?: () => void;
+  /** Searches again, to link the novel to another title. */
+  onChangeTitle: () => void;
   getStatus: (status: string) => string | undefined;
 }
 

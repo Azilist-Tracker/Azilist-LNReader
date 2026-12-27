@@ -17,6 +17,7 @@ import MaterialDesignIcons from '@react-native-vector-icons/material-design-icon
  */
 
 export const ROW_HEIGHT = 64;
+export const GAP_HEIGHT = 28;
 // 2pt margins, 10pt padding, 20pt title, 2pt gap, 16pt date
 export const DRAWER_ROW_HEIGHT = 62;
 export const COMPACT_ROW_HEIGHT = 32;
@@ -60,6 +61,9 @@ interface ChapterRowViewProps {
   variant: 'novel' | 'drawer' | 'grouped';
   title: string;
   subtitle?: string;
+  /** Grey label after the title, which shrinks before it does */
+  edition?: string;
+  faded?: boolean;
   /** Grouped rows show the novel name above the title */
   novelTitle?: string;
   cover?: string;
@@ -137,6 +141,8 @@ const ChapterRowView = ({
   variant,
   title,
   subtitle,
+  edition,
+  faded = false,
   novelTitle,
   cover,
   unread,
@@ -230,7 +236,7 @@ const ChapterRowView = ({
               style={styles.bookmark}
             />
           ) : null}
-          <View style={styles.text}>
+          <View style={[styles.text, faded && styles.faded]}>
             {novelTitle ? (
               <Text
                 numberOfLines={1}
@@ -264,6 +270,14 @@ const ChapterRowView = ({
               >
                 {title}
               </Text>
+              {edition ? (
+                <Text
+                  numberOfLines={1}
+                  style={[styles.edition, { color: colors.outline }]}
+                >
+                  {edition}
+                </Text>
+              ) : null}
             </View>
             {subtitle ? (
               <Text
@@ -292,6 +306,30 @@ const ChapterRowView = ({
 /** Unloaded row, same size and empty */
 export const PlaceholderRow = ({ drawer }: { drawer: boolean }) => (
   <View style={drawer ? styles.drawerRow : styles.row} />
+);
+
+/** "Missing 3 chapters" between two lines, above or below a row */
+export const GapRow = ({
+  text,
+  colors,
+}: {
+  text: string;
+  colors: RowColors;
+}) => (
+  <View style={styles.gap}>
+    <View
+      style={[styles.gapLine, { backgroundColor: colors.surfaceVariant }]}
+    />
+    <Text
+      numberOfLines={1}
+      style={[styles.gapText, { color: colors.onSurfaceVariant }]}
+    >
+      {text}
+    </Text>
+    <View
+      style={[styles.gapLine, { backgroundColor: colors.surfaceVariant }]}
+    />
+  </View>
 );
 
 export default memo(ChapterRowView);
@@ -347,6 +385,28 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontSize: 14,
     lineHeight: 20,
+  },
+  edition: {
+    flexShrink: 0,
+    fontSize: 14,
+    marginStart: 4,
+  },
+  faded: {
+    opacity: 0.45,
+  },
+  gap: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 12,
+    height: GAP_HEIGHT,
+    paddingHorizontal: 16,
+  },
+  gapLine: {
+    flex: 1,
+    height: 1,
+  },
+  gapText: {
+    fontSize: 12,
   },
   groupedChapterTitle: {
     fontSize: 12,

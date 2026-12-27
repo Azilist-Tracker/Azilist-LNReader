@@ -24,6 +24,8 @@ interface DialogRootProps extends PropsWithChildren {
   visible: boolean;
   onDismiss: () => void;
   surfaceStyle?: StyleProp<ViewStyle>;
+  /** Docked at the bottom of the screen, under the dialog, which makes room for it. */
+  footer?: React.ReactNode;
   testID?: string;
 }
 
@@ -46,6 +48,7 @@ const DialogRoot = ({
   visible,
   onDismiss,
   surfaceStyle,
+  footer,
   testID = 'dialog',
 }: DialogRootProps) => {
   const theme = useTheme();
@@ -75,7 +78,11 @@ const DialogRoot = ({
           style={StyleSheet.absoluteFill}
           testID={`${testID}-backdrop`}
         />
-        <SafeAreaView pointerEvents="box-none" style={styles.safeArea}>
+        <SafeAreaView
+          edges={footer ? ['top', 'left', 'right'] : undefined}
+          pointerEvents="box-none"
+          style={styles.safeArea}
+        >
           <KeyboardAvoidingView
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             pointerEvents="box-none"
@@ -103,6 +110,7 @@ const DialogRoot = ({
             </View>
           </KeyboardAvoidingView>
         </SafeAreaView>
+        {footer}
       </GestureHandlerRootView>
     </NativeModal>
   );

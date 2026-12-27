@@ -1,5 +1,6 @@
 import { ChapterFilterKey, ChapterOrderKey } from '@database/constants';
 import { getString } from '@i18n/translations';
+import type { DBNovelInfo } from '@database/types';
 import { NovelSettings, getChapterView, getDuplicateRule } from '../types';
 import {
   BootstrapFailureResult,
@@ -139,6 +140,11 @@ export const createNovelStoreActions = ({
           scanlators: result.scanlators,
           ...lastReadPatch,
         });
+        // Groups left out before the chapters were marked for it.
+        const rule = getDuplicateRule(get().novelSettings);
+        if (rule && !(result.novel as DBNovelInfo).duplicateRule) {
+          deps.setDuplicateRule?.(result.novel.id, rule).catch(() => undefined);
+        }
 
         return true;
       })().finally(() => {

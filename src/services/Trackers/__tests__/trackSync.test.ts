@@ -16,6 +16,8 @@ import {
   getChaptersReadElsewhere,
   getLastReadNumber,
   getWaiting,
+  isOffline,
+  linkNovel,
   statusAfterChapterEdit,
   statusAfterReading,
   syncNovel,
@@ -254,6 +256,17 @@ describe('a tracker that is away', () => {
     expect(showToast).not.toHaveBeenCalled();
   });
 
+  it('waits when only what stands before the tracker answers', async () => {
+    link('Azit');
+    mockTrackers.Azit.updateUserListEntry.mockRejectedValue(
+      new AzitError('Bad gateway', 502),
+    );
+    await trackChapterRead(NOVEL, 5);
+    expect(getWaiting()).toMatchObject([
+      { error: 'Bad gateway', failedAt: expect.any(Number) },
+    ]);
+  });
+
   it('is sent everything once it answers', async () => {
     mockTrackers.Azit.updateUserListEntry.mockRejectedValue(offline());
     await trackChapterRead(NOVEL, 5);
@@ -475,4 +488,30 @@ it('gives the status that goes with the chapters', () => {
   expect(statusAfterChapterEdit(completed, 3)).toBe('CURRENT');
   expect(statusAfterChapterEdit(completed, 0)).toBe('PLANNING');
   expect(statusAfterChapterEdit(entry({ status: 'PAUSED' }), 3)).toBe('PAUSED');
+});
+
+it('tells a tracker that is away from one that refuses', () => {
+  expect(isOffline(new AzitError('x', 503))).toBe(true);
+  expect(isOffline(new Error('MyAnimeList answered 504'))).toBe(true);
+  expect(isOffline(new AzitError('x', 500))).toBe(false);
+  expect(isOffline(new Error('Chapter 5021 is invalid'))).toBe(false);
+});
+
+it('drops what waited for the title a novel was linked to before', async () => {
+  logIn('Azit');
+  link('Azit');
+  mockTrackers.Azit.updateUserListEntry.mockRejectedValue(offline());
+  await trackChapterRead(NOVEL, 5);
+  expect(getWaiting()).toHaveLength(1);
+
+  mockTrackers.Azit.getUserListEntry.mockResolvedValue(entry());
+  await linkNovel(NOVEL, 'Azit', {
+    id: 43,
+    title: 'Another',
+    coverImage: '',
+    libraryStatus: null,
+  });
+  expect(getWaiting()).toHaveLength(0);
+  expect(getLink(NOVEL, 'Azit')).toMatchObject({ id: 43, title: 'Another' });
+  expect(getLink(NOVEL, 'Azit')).not.toHaveProperty('libraryStatus');
 });

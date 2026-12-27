@@ -39,7 +39,6 @@ import {
   NovelMetaSkeleton,
   VerticalBarSkeleton,
 } from '@components/Skeleton/Skeleton';
-import { ChapterFilterKey } from '@database/constants';
 import { useNovelAction } from '@screens/novel/NovelContext';
 import { useNavigation } from '@react-navigation/native';
 import {
@@ -51,7 +50,8 @@ import {
 interface NovelInfoHeaderProps {
   deleteDownloadSnackbar?: UseBooleanReturnType;
   fetching: boolean;
-  filter?: ChapterFilterKey[];
+  /** The list leaves chapters out: a filter, hidden chapters or copies. */
+  filtered?: boolean;
   firstUnreadChapter?: ChapterInfo;
   isLoading: boolean;
   lastRead?: ChapterInfo;
@@ -88,7 +88,7 @@ const showNotAvailable = () => {
 const NovelInfoHeader = ({
   deleteDownloadSnackbar,
   fetching,
-  filter = [],
+  filtered = false,
   firstUnreadChapter,
   isLoading = false,
   lastRead,
@@ -322,9 +322,7 @@ const NovelInfoHeader = ({
               <IconButton
                 icon="filter-variant"
                 iconColor={
-                  filter.length > 0
-                    ? filterColor(theme.isDark)
-                    : theme.onSurface
+                  filtered ? filterColor(theme.isDark) : theme.onSurface
                 }
                 size={24}
                 onPress={handleOpenBottomSheet}

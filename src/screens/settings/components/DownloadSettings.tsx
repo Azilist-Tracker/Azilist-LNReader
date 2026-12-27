@@ -50,6 +50,9 @@ const DownloadSettings = ({ theme }: { theme: ThemeColors }) => {
 
   return (
     <>
+      <List.SubHeader divided theme={theme}>
+        {getString('downloadSettings.aheadGroup')}
+      </List.SubHeader>
       <List.Item
         title={getString('downloadSettings.downloadAhead')}
         description={`${aheadLabel(downloadAhead)}. ${getString(
@@ -61,6 +64,9 @@ const DownloadSettings = ({ theme }: { theme: ThemeColors }) => {
         }}
         theme={theme}
       />
+      <List.SubHeader divided theme={theme}>
+        {getString('downloadSettings.deleteGroup')}
+      </List.SubHeader>
       <List.Item
         title={getString('downloadSettings.afterReading')}
         description={slotLabel(deleteAfterReadSlots)}

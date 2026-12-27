@@ -643,6 +643,11 @@
         "downloaded": "Downloaded",
         "unread": "Unread",
         "scanlators": "Ignore scanlators",
+        "showOnly": "Show only",
+        "duplicates": "Duplicate chapters",
+        "duplicatesDescription": "Chapters with the same number, uploaded more than once",
+        "hidden": "Hidden by hand",
+        "groups": "Translator groups",
         "hideDuplicates": "Hide duplicate chapters",
         "keepFirst": "Keep the first uploaded",
         "keepLast": "Keep the last uploaded",
@@ -759,21 +764,28 @@
     "unknownStatus": "Unknown status",
     "updatedToast": "Updated %{name}",
     "missingChapters": "%{count} missing",
+    "missingBetween": {
+      "one": "Missing %{count} chapter",
+      "other": "Missing %{count} chapters"
+    },
     "selection": {
       "hide": "Hide",
       "unhide": "Unhide",
+      "visibility": "Show or hide",
       "edition": "Chapter edition",
+      "setEdition": "Set chapter number or volumes",
       "clearEdition": "Remove chapter edition"
     },
-    "hiddenChapter": "Hidden",
     "edition": {
       "chapterLabel": "(Ch. %{number})",
-      "volumeLabel": "(Vol. %{number})",
       "help": "Count these chapters as other chapter numbers, or as volumes (2 or 2-4). A chapter number fills the chapters after it. Trackers get the last number given. Leave blank to keep the chapter's own number.",
       "allVolumes": "All are volumes",
       "volume": "Volume",
       "volumeHint": "2 or 2-4",
-      "number": "Number of %{name}"
+      "number": "Number of %{name}",
+      "keyErase": "Erase",
+      "keyNext": "Next",
+      "keyDone": "Done"
     }
   },
   "readerScreen": {
@@ -944,6 +956,7 @@
       "today": "Today",
       "notSet": "-",
       "refresh": "Refresh",
+      "changeTitle": "Link to another title",
       "open": "Open on %{name}",
       "refreshed": "%{name} refreshed"
     },
@@ -952,7 +965,15 @@
       "message": "%{title} will no longer be tracked on %{name}.",
       "alsoRemote": "Also remove it from your %{name} library"
     },
+    "library": "Your library and your trackers",
+    "search": {
+      "inLibrary": "In your %{name} library (%{status})",
+      "notInLibrary": "Not in your library yet"
+    },
     "waiting": {
+      "group": "When a tracker can't be reached",
+      "failed": "Last try %{time}: %{error}",
+      "notTried": "Not tried yet",
       "title": "Waiting to be sent",
       "description": "The chapters read that a tracker could not receive yet, why, and a button to send them again",
       "count": {
@@ -1183,6 +1204,8 @@
     "disabledNoDeviceLock": "App lock was turned off because your device no longer has a screen lock"
   },
   "downloadSettings": {
+    "aheadGroup": "Download while reading",
+    "deleteGroup": "Delete downloads",
     "afterReading": "Delete after reading",
     "never": "Never",
     "lastRead": "The chapter just read",
@@ -1218,6 +1241,7 @@
     "autoLink": "Link novels already in Azit by themselves",
     "autoLinkDescription": "Opening or reading a novel your Azit has links it. Nothing is created",
     "link": {
+      "group": "Azit Tracker: linking novels",
       "library": "Link the library now",
       "libraryDescription": "Every novel your Azit already has, found by its page, AniList id or name. Nothing is created nor changed",
       "migrate": "Migrate from AniList",
@@ -1245,6 +1269,7 @@
       "similarName": "Close to “%{name}”",
       "linkThis": "Link this one",
       "cover": "Cover",
+      "coverAddress": "Cover address",
       "coverHint": "Uploaded to your Azit",
       "noCover": "No cover",
       "name": "Title",

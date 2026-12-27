@@ -227,6 +227,32 @@ describe('chapter marks', () => {
       expect(visible[0].scanlator).toBe('A');
     });
 
+    it('leaves the chapters of an excluded group out of every count', async () => {
+      await add(novelId, copies);
+      const everything = await getAllNovelChapters(novelId);
+      await setDuplicateRule(novelId, { excludedScanlators: ['B'] });
+      expect(await kept()).toEqual([
+        'Chapter 1 A',
+        'Chapter 1.5 A',
+        'Prologue A',
+      ]);
+      expect(await counts(novelId)).toEqual([3, 3]);
+
+      // One added later is left out too.
+      await insertChapters(novelId, [
+        ...everything.map(({ path, name, scanlator }) => ({
+          path,
+          name,
+          scanlator: scanlator ?? undefined,
+        })),
+        { path: '/later', name: 'Chapter 2', scanlator: 'B' },
+      ]);
+      expect(await counts(novelId)).toEqual([3, 3]);
+
+      await setDuplicateRule(novelId, undefined);
+      expect(await counts(novelId)).toEqual([6, 6]);
+    });
+
     it('hides a copy added later, there and in the updates', async () => {
       await add(novelId, [{ name: 'Chapter 1' }]);
       await setDuplicateRule(novelId, { keep: 'first' });

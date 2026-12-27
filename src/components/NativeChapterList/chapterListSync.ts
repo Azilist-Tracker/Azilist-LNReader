@@ -3,7 +3,11 @@ import calendar from 'dayjs/plugin/calendar';
 import type { ChapterRow, ChapterRowFormat } from '@modules/nitro-chapter-list';
 import type { ChapterInfo } from '@database/types';
 import { getString, localization } from '@i18n/translations';
-import { formatChapterEdition, getChapterEdition } from '@utils/chapterEdition';
+import {
+  type ChapterGap,
+  formatChapterEdition,
+  getChapterEdition,
+} from '@utils/chapterEdition';
 import type { DateFormat } from '@utils/dateFormat';
 
 export interface ChapterRowSettings {
@@ -30,23 +34,9 @@ export const toChapterRow = (chapter: ChapterInfo): ChapterRow => {
   }
   const edition = getChapterEdition(chapter);
   const number = edition && formatChapterEdition(edition);
-  const editionLabel =
-    edition &&
-    getString(
-      edition.isVolume
-        ? 'novelScreen.edition.volumeLabel'
-        : 'novelScreen.edition.chapterLabel',
-      { number },
-    );
   return {
     id: chapter.id,
-    name: [
-      chapter.name,
-      editionLabel,
-      chapter.hidden && `· ${getString('novelScreen.hiddenChapter')}`,
-    ]
-      .filter(Boolean)
-      .join(' '),
+    name: chapter.name,
     numberText:
       number ??
       (chapter.chapterNumber === null || chapter.chapterNumber === undefined
@@ -59,7 +49,24 @@ export const toChapterRow = (chapter: ChapterInfo): ChapterRow => {
     unread: !!chapter.unread,
     bookmarked: !!chapter.bookmark,
     downloaded: !!chapter.isDownloaded,
+    ...(edition && {
+      edition: getString('novelScreen.edition.chapterLabel', { number }),
+    }),
+    ...(chapter.hidden && { faded: true }),
   };
+};
+
+/** The row with its "Missing 3 chapters" strips; the same row without any. */
+export const withChapterGap = (
+  row: ChapterRow,
+  gap: ChapterGap | undefined,
+): ChapterRow => {
+  if (!gap) {
+    return row;
+  }
+  const label = (count?: number) =>
+    count ? getString('novelScreen.missingBetween', { count }) : undefined;
+  return { ...row, gapAbove: label(gap.above), gapBelow: label(gap.below) };
 };
 
 dayjs.extend(calendar);
@@ -120,7 +127,11 @@ const sameRow = (a: ChapterRow, b: ChapterRow) =>
     a.progress === b.progress &&
     a.unread === b.unread &&
     a.bookmarked === b.bookmarked &&
-    a.downloaded === b.downloaded);
+    a.downloaded === b.downloaded &&
+    a.edition === b.edition &&
+    a.faded === b.faded &&
+    a.gapAbove === b.gapAbove &&
+    a.gapBelow === b.gapBelow);
 
 /** What the native store currently holds, as last synced. */
 export interface ChapterListSnapshot {

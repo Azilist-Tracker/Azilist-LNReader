@@ -15,10 +15,11 @@ import {
 import { parseChapterNumber } from '@utils/parseChapterNumber';
 import type { ChapterEdition } from '@utils/chapterEdition';
 
-/** One chapter is kept per number, the others are hidden as its copies. */
+/** What a novel's settings leave out of its chapters by themselves. */
 export interface DuplicateRule {
-  keep: 'first' | 'last';
-  /** Chapters of these never stand for the copies of others. */
+  /** One chapter is kept per number, the others are hidden as its copies. */
+  keep?: 'first' | 'last';
+  /** Groups left out: their chapters never stand for the copies of others. */
   excludedScanlators?: string[];
 }
 
@@ -30,7 +31,9 @@ export const parseDuplicateRule = (
   }
   try {
     const parsed = JSON.parse(rule) as DuplicateRule;
-    return parsed.keep === 'first' || parsed.keep === 'last'
+    return parsed.keep === 'first' ||
+      parsed.keep === 'last' ||
+      parsed.excludedScanlators?.length
       ? parsed
       : undefined;
   } catch {
@@ -97,6 +100,7 @@ const recountNovel = async (tx: Transaction, novelId: number) => {
   await tx.execute(
     `UPDATE Novel SET
        chaptersUnread = (SELECT COUNT(*) FROM Chapter WHERE Chapter.novelId = Novel.id AND Chapter.unread = 1 AND ${VISIBLE_CHAPTER}),
+       chaptersDownloaded = (SELECT COUNT(*) FROM Chapter WHERE Chapter.novelId = Novel.id AND Chapter.isDownloaded = 1 AND ${VISIBLE_CHAPTER}),
        totalChapters = (SELECT COUNT(*) FROM Chapter WHERE Chapter.novelId = Novel.id AND ${VISIBLE_CHAPTER})
      WHERE id = ?`,
     [novelId],
@@ -108,7 +112,14 @@ const markDuplicates = async (
   novelId: number,
   rule: DuplicateRule | undefined,
 ) => {
-  if (!rule) {
+  await tx.execute(
+    `UPDATE Chapter SET excluded = NOT excluded
+     WHERE novelId = ? AND (excluded IS 1) IS NOT (
+       IFNULL(scanlator, '') != ''
+       AND scanlator IN (SELECT value FROM json_each(?)))`,
+    [novelId, JSON.stringify(rule?.excludedScanlators ?? [])],
+  );
+  if (!rule?.keep) {
     await tx.execute(
       'UPDATE Chapter SET duplicate = 0 WHERE novelId = ? AND duplicate = 1',
       [novelId],
@@ -131,10 +142,9 @@ const markDuplicates = async (
          ) AS copy
          FROM Chapter
          WHERE novelId = ? AND recognizedNumber >= 0 AND hidden IS NOT 1
-           AND (scanlator IS NULL OR scanlator = ''
-             OR scanlator NOT IN (SELECT value FROM json_each(?)))
+           AND excluded IS NOT 1
        ) WHERE copy > 1))`,
-    [novelId, novelId, JSON.stringify(rule.excludedScanlators ?? [])],
+    [novelId, novelId],
   );
 };
 
@@ -267,6 +277,7 @@ export const getChapterNumbers = async (novelId: number) => {
       bookmark: chapterSchema.bookmark,
       hidden: chapterSchema.hidden,
       duplicate: chapterSchema.duplicate,
+      excluded: chapterSchema.excluded,
       readTime: chapterSchema.readTime,
       recognizedNumber: chapterSchema.recognizedNumber,
       editionVolume: chapterSchema.editionVolume,

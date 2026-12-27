@@ -30,6 +30,8 @@ import ChapterRowView, {
   colorFromInt,
   DRAWER_ROW_HEIGHT,
   type DownloadState,
+  GAP_HEIGHT,
+  GapRow,
   PlaceholderRow,
   ROW_HEIGHT,
   type RowColors,
@@ -129,6 +131,16 @@ const ChapterListView = ({
     store?.getVersion ?? zero,
   );
   const rows = store?.rows ?? NO_ROWS;
+  // Rows with a "Missing 3 chapters" strip are taller, drawer rows have none
+  const rowTops = useMemo(() => {
+    const tops = [0];
+    for (const row of rows) {
+      const gaps =
+        drawer || !row ? 0 : Number(!!row.gapAbove) + Number(!!row.gapBelow);
+      tops.push(tops[tops.length - 1] + rowHeight + gaps * GAP_HEIGHT);
+    }
+    return tops;
+  }, [drawer, rowHeight, rows]);
   const hasHeader = children !== undefined && children !== null;
   const [headerHeight, setHeaderHeight] = useState(hasHeader ? -1 : 0);
   const listTop = contentPaddingTop + Math.max(headerHeight, 0);
@@ -187,7 +199,7 @@ const ChapterListView = ({
     }
     const position = store.positionOf(store.highlighted);
     if (position === undefined || scroll.current.viewport === 0) return;
-    const top = listTop + position * rowHeight;
+    const top = listTop + rowTops[position];
     const { offset, viewport } = scroll.current;
     const state =
       top + rowHeight <= offset
@@ -199,7 +211,7 @@ const ChapterListView = ({
       lastHighlight.current = state;
       onHighlightedVisibilityChange(event({ state }));
     }
-  }, [listTop, onHighlightedVisibilityChange, rowHeight, store]);
+  }, [listTop, onHighlightedVisibilityChange, rowHeight, rowTops, store]);
 
   useEffect(updateHighlightVisibility, [
     updateHighlightVisibility,
@@ -246,13 +258,13 @@ const ChapterListView = ({
     initialPositionApplied.current = true;
     const position = Math.min(initialPosition, rows.length - 1);
     requestAnimationFrame(() =>
-      scrollToOffset(listTop + position * rowHeight, false),
+      scrollToOffset(listTop + rowTops[position], false),
     );
   }, [
     headerHeight,
     initialPosition,
     listTop,
-    rowHeight,
+    rowTops,
     rows.length,
     scrollToOffset,
   ]);
@@ -297,10 +309,16 @@ const ChapterListView = ({
           : 'download';
     }
     const payload = { id: item.id, position: index };
-    return (
+    const row = (
       <ChapterRowView
         variant={drawer ? 'drawer' : 'novel'}
-        title={drawer ? item.name : formatter.title(item)}
+        title={
+          drawer
+            ? [item.name, item.edition].filter(Boolean).join(' ')
+            : formatter.title(item)
+        }
+        edition={drawer ? undefined : formatter.edition(item)}
+        faded={!drawer && item.faded}
         subtitle={
           drawer ? formatter.releaseLabel(item) : formatter.subtitle(item)
         }
@@ -321,6 +339,18 @@ const ChapterListView = ({
             : onDownloadPress?.(event(payload))
         }
       />
+    );
+    if (drawer || !(item.gapAbove || item.gapBelow)) return row;
+    return (
+      <View>
+        {item.gapAbove ? (
+          <GapRow text={item.gapAbove} colors={rowColors} />
+        ) : null}
+        {row}
+        {item.gapBelow ? (
+          <GapRow text={item.gapBelow} colors={rowColors} />
+        ) : null}
+      </View>
     );
   };
 
@@ -353,8 +383,8 @@ const ChapterListView = ({
         item ? String(item.id) : `placeholder-${index}`
       }
       getItemLayout={(_, index) => ({
-        length: rowHeight,
-        offset: listTop + rowHeight * index,
+        length: rowTops[index + 1] - rowTops[index],
+        offset: listTop + rowTops[index],
         index,
       })}
       ListHeaderComponent={

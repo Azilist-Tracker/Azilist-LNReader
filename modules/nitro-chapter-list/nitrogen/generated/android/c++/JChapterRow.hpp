@@ -52,6 +52,14 @@ namespace margelo::nitro::nitrochapterlist {
       jboolean bookmarked = this->getFieldValue(fieldBookmarked);
       static const auto fieldDownloaded = clazz->getField<jboolean>("downloaded");
       jboolean downloaded = this->getFieldValue(fieldDownloaded);
+      static const auto fieldEdition = clazz->getField<jni::JString>("edition");
+      jni::local_ref<jni::JString> edition = this->getFieldValue(fieldEdition);
+      static const auto fieldFaded = clazz->getField<jni::JBoolean>("faded");
+      jni::local_ref<jni::JBoolean> faded = this->getFieldValue(fieldFaded);
+      static const auto fieldGapAbove = clazz->getField<jni::JString>("gapAbove");
+      jni::local_ref<jni::JString> gapAbove = this->getFieldValue(fieldGapAbove);
+      static const auto fieldGapBelow = clazz->getField<jni::JString>("gapBelow");
+      jni::local_ref<jni::JString> gapBelow = this->getFieldValue(fieldGapBelow);
       return ChapterRow(
         id,
         name->toStdString(),
@@ -62,7 +70,11 @@ namespace margelo::nitro::nitrochapterlist {
         progress,
         static_cast<bool>(unread),
         static_cast<bool>(bookmarked),
-        static_cast<bool>(downloaded)
+        static_cast<bool>(downloaded),
+        edition != nullptr ? std::make_optional(edition->toStdString()) : std::nullopt,
+        faded != nullptr ? std::make_optional(static_cast<bool>(faded->value())) : std::nullopt,
+        gapAbove != nullptr ? std::make_optional(gapAbove->toStdString()) : std::nullopt,
+        gapBelow != nullptr ? std::make_optional(gapBelow->toStdString()) : std::nullopt
       );
     }
 
@@ -72,7 +84,7 @@ namespace margelo::nitro::nitrochapterlist {
      */
     [[maybe_unused]]
     static jni::local_ref<JChapterRow::javaobject> fromCpp(const ChapterRow& value) {
-      using JSignature = JChapterRow(double, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, double, jboolean, jboolean, jboolean);
+      using JSignature = JChapterRow(double, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JDouble>, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>, double, jboolean, jboolean, jboolean, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JBoolean>, jni::alias_ref<jni::JString>, jni::alias_ref<jni::JString>);
       static const auto clazz = javaClassStatic();
       static const auto create = clazz->getStaticMethod<JSignature>("fromCpp");
       return create(
@@ -86,7 +98,11 @@ namespace margelo::nitro::nitrochapterlist {
         value.progress,
         value.unread,
         value.bookmarked,
-        value.downloaded
+        value.downloaded,
+        value.edition.has_value() ? jni::make_jstring(value.edition.value()) : nullptr,
+        value.faded.has_value() ? jni::JBoolean::valueOf(value.faded.value()) : nullptr,
+        value.gapAbove.has_value() ? jni::make_jstring(value.gapAbove.value()) : nullptr,
+        value.gapBelow.has_value() ? jni::make_jstring(value.gapBelow.value()) : nullptr
       );
     }
   };

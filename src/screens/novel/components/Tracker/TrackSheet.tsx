@@ -290,6 +290,7 @@ const TrackSheet: React.FC<TrackSheetProps> = ({
                     onUntrack={() => handleRemoveDialog(tracker)}
                     onRefresh={() => refresh(tracker.name)}
                     onOpen={getOpenEntry(tracker, trackedNovel.id)}
+                    onChangeTitle={() => handleSetSearchTrackDialog(tracker)}
                     onSetValue={
                       tracker.name === 'Azit'
                         ? field => handleSetValueDialog(tracker, field)
@@ -312,7 +313,16 @@ const TrackSheet: React.FC<TrackSheetProps> = ({
       <Portal>
         {activeTracker ? (
           <>
-            {activeTrackedNovel ? (
+            {trackSearchDialog ? (
+              <TrackSearchDialog
+                tracker={activeTracker}
+                onTrackNovel={trackNovel}
+                visible
+                onDismiss={handleDismissSearchDialog}
+                novelName={novel.name}
+                novel={novel}
+              />
+            ) : activeTrackedNovel ? (
               <>
                 {trackStatusDialog ? (
                   <SetTrackStatusDialog
@@ -370,15 +380,6 @@ const TrackSheet: React.FC<TrackSheetProps> = ({
                   />
                 ) : null}
               </>
-            ) : trackSearchDialog ? (
-              <TrackSearchDialog
-                tracker={activeTracker}
-                onTrackNovel={trackNovel}
-                visible
-                onDismiss={handleDismissSearchDialog}
-                novelName={novel.name}
-                novel={novel}
-              />
             ) : null}
           </>
         ) : null}

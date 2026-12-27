@@ -18,7 +18,7 @@ import type { NovelInfo } from '@database/types';
 import { useTheme } from '@hooks/persisted';
 import { getString } from '@i18n/translations';
 import { getPlugin } from '@plugins/pluginManager';
-import type { AzitAuth } from '@services/Trackers/azit';
+import { type AzitAuth, fromAzit } from '@services/Trackers/azit';
 import {
   type AzitCandidate,
   type AzitCreateDraft,
@@ -33,7 +33,7 @@ import {
 } from '@services/Trackers/azitCreate';
 import { getErrorMessage } from '@utils/error';
 import { showToast } from '@utils/showToast';
-import { STATUS_LABELS } from './constants';
+import { getStatusLabel, STATUS_LABELS } from './constants';
 import { isDateText, toNumberText } from './values';
 
 const TYPES: AzitNovelType[] = ['novel', 'light_novel', 'web_novel'];
@@ -267,7 +267,7 @@ const AzitCreateDialog = ({
     </View>
   );
   const heading = (text: string, hint?: string) => (
-    <View style={styles.heading}>
+    <View style={[styles.heading, { borderTopColor: theme.outlineVariant }]}>
       <Text
         accessibilityRole="header"
         style={[styles.headingText, { color: theme.primary }]}
@@ -297,7 +297,15 @@ const AzitCreateDialog = ({
           {candidate.title}
         </Text>
         <Text style={{ color: theme.onSurfaceVariant }}>
-          {typeName(candidate.type)}
+          {[
+            typeName(candidate.type),
+            candidate.status && fromAzit[candidate.status]
+              ? getString('trackingScreen.search.inLibrary', {
+                  name: 'Azit',
+                  status: getStatusLabel(fromAzit[candidate.status]),
+                })
+              : getString('trackingScreen.search.notInLibrary'),
+          ].join(' • ')}
         </Text>
         {candidate.theirName && candidate.theirName !== candidate.title ? (
           <Text numberOfLines={2} style={{ color: theme.onSurfaceVariant }}>
@@ -429,7 +437,13 @@ const AzitCreateDialog = ({
                   </Text>
                 </View>
               </View>
-              {draft.covers.length > 1 ? (
+              {field(
+                getString('azit.create.coverAddress'),
+                form.cover ?? '',
+                address => set({ cover: address.trim() || undefined }),
+                { autoCapitalize: 'none', keyboardType: 'url' },
+              )}
+              {draft.covers.length > 0 ? (
                 <View style={styles.covers}>
                   {[...draft.covers, undefined].map((cover, index) => (
                     <Pressable
@@ -623,11 +637,13 @@ const styles = StyleSheet.create({
   },
   heading: {
     alignItems: 'baseline',
+    borderTopWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     gap: 8,
-    marginTop: 8,
+    marginTop: 12,
+    paddingTop: 16,
   },
-  headingText: { fontSize: 14, fontWeight: '600' },
+  headingText: { fontSize: 16, fontWeight: '600' },
   input: { fontSize: 15 },
   message: { fontSize: 15, textAlign: 'center' },
   row: { flexDirection: 'row', gap: 12 },

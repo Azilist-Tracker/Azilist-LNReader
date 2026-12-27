@@ -86,9 +86,13 @@ const getContext = (novelId: number): UpdateContext => {
   };
 };
 
-/** No answer at all, as opposed to a tracker refusing the update. */
+/**
+ * No answer at all (or only from what stands before it: 502 to 504), as opposed
+ * to a tracker refusing the update.
+ */
 export const isOffline = (error: unknown) =>
-  /network request failed|failed to fetch|aborted|timed? ?out/i.test(
+  [502, 503, 504].includes(Number((error as { status?: number })?.status)) ||
+  /\b50[234]\b|network request failed|failed to fetch|aborted|timed? ?out/i.test(
     getErrorMessage(error),
   );
 
@@ -116,6 +120,8 @@ export type WaitingUpdate = {
   at: number;
   /** Why it was not sent, the last time. */
   error?: string;
+  /** When that was. */
+  failedAt?: number;
 };
 
 /** Updates kept by the first versions, for Azit alone. */
@@ -209,11 +215,16 @@ const stopWaiting = (
   return false;
 };
 
+const failure = (error: unknown) => ({
+  error: getErrorMessage(error),
+  failedAt: Date.now(),
+});
+
 const recordFailure = (updates: WaitingUpdate[], error: unknown) =>
   saveWaiting(
     getWaiting().map(item =>
       updates.some(update => isSameEntry(item, update))
-        ? { ...item, error: getErrorMessage(error) }
+        ? { ...item, ...failure(error) }
         : item,
     ),
   );
@@ -488,7 +499,7 @@ export const trackChapterRead = async (
         await send(update, context);
         onAnswer(update);
       } catch (error) {
-        keepWaiting({ ...update, error: getErrorMessage(error) });
+        keepWaiting({ ...update, ...failure(error) });
         if (!isOffline(error)) {
           showToast(`${trackerName}: ${getErrorMessage(error)}`);
         }
@@ -558,7 +569,7 @@ export const editEntry = async (
     if (!isOffline(error)) {
       throw error;
     }
-    keepWaiting({ ...update, error: getErrorMessage(error) });
+    keepWaiting({ ...update, ...failure(error) });
     saveLink(novelId, trackerName, { ...link, ...payload });
     showToast(getString('trackingScreen.waiting.kept', { name: trackerName }));
   }
@@ -570,7 +581,7 @@ export const editEntry = async (
 export const linkNovel = async (
   novelId: number,
   trackerName: TrackerName,
-  result: SearchResult,
+  { libraryStatus: _libraryStatus, ...result }: SearchResult,
 ): Promise<TrackLink> => {
   const auth = getTrackerAuths()[trackerName];
   if (!auth) {
@@ -586,6 +597,10 @@ export const linkNovel = async (
     ...entry,
     totalChapters: entry.totalChapters ?? result.totalChapters,
   };
+  // Linked to another title: what waited was for the one before.
+  if (String(getLink(novelId, trackerName)?.id) !== String(link.id)) {
+    stopWaiting({ novelId, trackerName });
+  }
   saveLink(novelId, trackerName, link);
   return link;
 };

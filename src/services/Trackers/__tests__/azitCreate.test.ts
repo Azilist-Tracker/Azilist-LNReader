@@ -180,6 +180,32 @@ it('takes my entry from AniList first, and gives its id', async () => {
   expect(JSON.parse(fetchMock.mock.calls[0][1].body).anilist_id).toBe(100);
 });
 
+it('takes each value from the first tracker that has it', async () => {
+  const other = { id: 1, title: 'A', coverImage: '' };
+  saveLink(7, 'MyAnimeList', {
+    ...other,
+    status: 'COMPLETED',
+    progress: 5,
+    score: 7,
+    startedOn: '2025-05-01',
+  });
+  saveLink(7, 'AniList', {
+    ...other,
+    status: 'PAUSED',
+    progress: 9,
+    score: 0,
+  });
+  respond(preview);
+  const { form } = await prepareCreation(auth, novel);
+  expect(form).toMatchObject({
+    status: 'paused',
+    chapter: 9,
+    score: 70,
+    startedOn: '2025-05-01',
+    finishedOn: undefined,
+  });
+});
+
 it('marks a finished novel read whole as completed', async () => {
   mockGetChapterNumbers.mockResolvedValue(chapters(3));
   respond(preview);

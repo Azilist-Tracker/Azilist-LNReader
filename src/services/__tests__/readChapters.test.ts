@@ -78,6 +78,15 @@ describe('deleting after reading', () => {
     expect(mockDeleteChapters).not.toHaveBeenCalled();
   });
 
+  it('tries a file it could not delete again', async () => {
+    await read(1, 0);
+    mockDeleteChapters.mockRejectedValueOnce(new Error('busy'));
+    await deletePendingChapters();
+    mockDeleteChapters.mockClear();
+    await deletePendingChapters();
+    expect(mockDeleteChapters).toHaveBeenCalledWith('site', 7, [1]);
+  });
+
   it('counts back over the chapters shown', async () => {
     await read(4, 2);
     await deletePendingChapters();

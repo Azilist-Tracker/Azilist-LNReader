@@ -503,6 +503,7 @@ const chapterIsDownloadedIndex =
 const chapterUnreadIndex = chapterRestoreColumns.keys.indexOf('unread');
 const chapterHiddenIndex = chapterRestoreColumns.keys.indexOf('hidden');
 const chapterDuplicateIndex = chapterRestoreColumns.keys.indexOf('duplicate');
+const chapterExcludedIndex = chapterRestoreColumns.keys.indexOf('excluded');
 const chapterReadTimeIndex = chapterRestoreColumns.keys.indexOf('readTime');
 const chapterUpdatedTimeIndex =
   chapterRestoreColumns.keys.indexOf('updatedTime');
@@ -643,9 +644,11 @@ const restoreNovelAndChapters = async (
     const params: Scalar[] = [];
     for (const chapter of batch) {
       const values = chapter as unknown as Record<string, unknown>;
-      const isVisible = [chapterHiddenIndex, chapterDuplicateIndex].every(
-        c => toDriverValue(columns[c], values[keys[c]]) !== 1,
-      );
+      const isVisible = [
+        chapterHiddenIndex,
+        chapterDuplicateIndex,
+        chapterExcludedIndex,
+      ].every(c => toDriverValue(columns[c], values[keys[c]]) !== 1);
       if (isVisible) visibleCount++;
       for (let c = 0; c < keys.length; c++) {
         if (c === chapterNovelIdIndex) {

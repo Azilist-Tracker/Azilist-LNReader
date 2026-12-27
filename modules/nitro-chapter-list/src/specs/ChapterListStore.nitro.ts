@@ -21,6 +21,16 @@ export interface ChapterRow {
   unread: boolean;
   bookmarked: boolean;
   downloaded: boolean;
+  /** Grey label after the name ("(Ch. 2-4)"); the name shrinks before it does. */
+  edition?: string;
+  /** A hidden chapter that is shown again: drawn faint. */
+  faded?: boolean;
+  /**
+   * Notes between two rows ("Missing 3 chapters"), in a strip above or below
+   * the chapter. Drawer rows leave them out: they all have the same height.
+   */
+  gapAbove?: string;
+  gapBelow?: string;
 }
 
 /**

@@ -22,7 +22,7 @@ export interface NovelSettingsWithoutSort {
   /** Chapters hidden by hand are listed too. */
   showHidden?: boolean;
   /** One chapter per number: the first uploaded copy, or the last one. */
-  hideDuplicates?: DuplicateRule['keep'];
+  hideDuplicates?: NonNullable<DuplicateRule['keep']>;
 }
 export interface NovelSettings extends NovelSettingsWithoutSort {
   sort: ChapterOrderKey;
@@ -59,10 +59,12 @@ export const withCurrentChapter = (
 export const getDuplicateRule = (
   settings: NovelSettingsWithoutSort,
 ): DuplicateRule | undefined =>
-  settings.hideDuplicates && {
-    keep: settings.hideDuplicates,
-    excludedScanlators: settings.excludedScanlators,
-  };
+  settings.hideDuplicates || settings.excludedScanlators?.length
+    ? {
+        ...(settings.hideDuplicates && { keep: settings.hideDuplicates }),
+        excludedScanlators: settings.excludedScanlators,
+      }
+    : undefined;
 
 export interface BatchInfo {
   batch: number;

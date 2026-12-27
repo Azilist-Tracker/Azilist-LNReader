@@ -35,7 +35,7 @@ const toAzit: Record<UserListStatus, string> = {
   PAUSED: 'paused',
   REPEATING: 'repeating',
 };
-const fromAzit: Record<string, UserListStatus> = Object.fromEntries(
+export const fromAzit: Record<string, UserListStatus> = Object.fromEntries(
   Object.entries(toAzit).map(([key, value]) => [value, key as UserListStatus]),
 );
 
@@ -235,6 +235,7 @@ export const azitTracker: Tracker<AzitAuthMeta> = {
         title: item.title,
         coverImage: absoluteUrl(item.cover_url, auth.meta!.server),
         totalChapters: item.unit_totals?.chapter || undefined,
+        libraryStatus: fromAzit[item.entry?.status] ?? null,
       })),
       // Always last, even when a title matches: it may be the wrong one.
       {

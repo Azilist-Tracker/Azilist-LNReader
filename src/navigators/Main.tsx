@@ -52,6 +52,8 @@ import { LibraryContextProvider } from '@components/Context/LibraryContext';
 import { useReactNavigationDevTools } from '@rozenite/react-navigation-plugin';
 import { hideSplashScreen, whenSplashScreenHidden } from '@utils/splashScreen';
 import HideSplashWhenLibraryReady from './HideSplashWhenLibraryReady';
+const RETRY_WAITING_MS = 60_000;
+
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 const MainNavigator = () => {
@@ -99,6 +101,12 @@ const MainNavigator = () => {
     const catchUp = () => {
       void flushAllWaiting();
     };
+    // Nothing tells when the network is back, so it is tried every minute.
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') {
+        catchUp();
+      }
+    }, RETRY_WAITING_MS);
     catchUp();
     void deletePendingChapters();
     const subscription = AppState.addEventListener('change', state => {
@@ -106,7 +114,10 @@ const MainNavigator = () => {
         catchUp();
       }
     });
-    return () => subscription.remove();
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
   }, [isOnboarded]);
 
   // Enable React Navigation DevTools in development

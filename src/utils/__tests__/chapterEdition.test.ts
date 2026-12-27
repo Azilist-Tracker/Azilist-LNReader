@@ -1,5 +1,6 @@
 import {
   countMissingChapters,
+  findChapterGaps,
   getTrackNumber,
   isInvalidEditionRow,
   parseChapterEdition,
@@ -91,5 +92,50 @@ describe('chapterEdition', () => {
         { recognizedNumber: 5 },
       ]),
     ).toBe(0);
+  });
+});
+
+describe('findChapterGaps', () => {
+  const all = [2, 3, 6, 10].map((recognizedNumber, i) => ({
+    id: i + 1,
+    recognizedNumber,
+  }));
+  const gaps = (
+    ids: number[],
+    options?: Parameters<typeof findChapterGaps>[2],
+  ) => Object.fromEntries(findChapterGaps(all, ids, options));
+
+  it('says what is missing between chapters, and before the first', () => {
+    expect(gaps([1, 2, 3, 4])).toEqual({
+      1: { above: 1 },
+      3: { above: 2 },
+      4: { above: 3 },
+    });
+  });
+
+  it('reads the same with the last chapter first', () => {
+    expect(gaps([4, 3, 2, 1])).toEqual({
+      3: { above: 3 },
+      2: { above: 2 },
+      1: { below: 1 },
+    });
+    // The end of the list is not known yet.
+    expect(gaps([4, 3], { complete: false })).toEqual({ 3: { above: 3 } });
+  });
+
+  it('does not count a chapter the list filters out as missing', () => {
+    expect(gaps([1, 2, 4], { fromFirst: false })).toEqual({ 4: { above: 5 } });
+  });
+
+  it('counts the numbers a volume covers as there', () => {
+    const volume = {
+      id: 5,
+      recognizedNumber: 1,
+      editionVolume: true,
+      editionStart: 2,
+      editionEnd: 4,
+    };
+    const last = { id: 6, recognizedNumber: 5 };
+    expect(findChapterGaps([volume, last], [5, 6]).get(6)).toBeUndefined();
   });
 });

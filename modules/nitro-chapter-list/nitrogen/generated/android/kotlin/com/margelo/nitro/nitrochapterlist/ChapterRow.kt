@@ -47,7 +47,19 @@ data class ChapterRow(
   val bookmarked: Boolean,
   @DoNotStrip
   @Keep
-  val downloaded: Boolean
+  val downloaded: Boolean,
+  @DoNotStrip
+  @Keep
+  val edition: String?,
+  @DoNotStrip
+  @Keep
+  val faded: Boolean?,
+  @DoNotStrip
+  @Keep
+  val gapAbove: String?,
+  @DoNotStrip
+  @Keep
+  val gapBelow: String?
 ) {
   /* primary constructor */
 
@@ -64,6 +76,10 @@ data class ChapterRow(
       && Objects.deepEquals(this.unread, other.unread)
       && Objects.deepEquals(this.bookmarked, other.bookmarked)
       && Objects.deepEquals(this.downloaded, other.downloaded)
+      && Objects.deepEquals(this.edition, other.edition)
+      && Objects.deepEquals(this.faded, other.faded)
+      && Objects.deepEquals(this.gapAbove, other.gapAbove)
+      && Objects.deepEquals(this.gapBelow, other.gapBelow)
   }
 
   override fun hashCode(): Int {
@@ -77,7 +93,11 @@ data class ChapterRow(
       progress,
       unread,
       bookmarked,
-      downloaded
+      downloaded,
+      edition,
+      faded,
+      gapAbove,
+      gapBelow
     ).contentDeepHashCode()
   }
 
@@ -89,8 +109,8 @@ data class ChapterRow(
     @Keep
     @Suppress("unused")
     @JvmStatic
-    private fun fromCpp(id: Double, name: String, numberText: String, releaseTime: Double?, releaseText: String, scanlator: String, progress: Double, unread: Boolean, bookmarked: Boolean, downloaded: Boolean): ChapterRow {
-      return ChapterRow(id, name, numberText, releaseTime, releaseText, scanlator, progress, unread, bookmarked, downloaded)
+    private fun fromCpp(id: Double, name: String, numberText: String, releaseTime: Double?, releaseText: String, scanlator: String, progress: Double, unread: Boolean, bookmarked: Boolean, downloaded: Boolean, edition: String?, faded: Boolean?, gapAbove: String?, gapBelow: String?): ChapterRow {
+      return ChapterRow(id, name, numberText, releaseTime, releaseText, scanlator, progress, unread, bookmarked, downloaded, edition, faded, gapAbove, gapBelow)
     }
   }
 }

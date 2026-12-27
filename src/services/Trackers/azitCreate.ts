@@ -24,7 +24,7 @@ import {
   toLink,
 } from './azit';
 import type { TrackerName, UserListStatus } from './index';
-import { getLinks, saveLink } from './trackLinks';
+import { getLinks, getTrackerAuths, saveLink } from './trackLinks';
 import { getLastReadNumber, getNovelPage } from './trackSync';
 
 export type AzitNovelType = 'novel' | 'light_novel' | 'web_novel';
@@ -134,6 +134,7 @@ const entryStatuses: Record<UserListStatus, AzitEntryStatus> = {
 const toScore100 = (
   trackerName: TrackerName,
   score: number,
+  aniListFormat?: string,
 ): number | undefined => {
   if (!score) {
     return undefined;
@@ -142,13 +143,26 @@ const toScore100 = (
     case 'Kitsu':
       return Math.round(score * 5); // half points, out of 20
     case 'AniList':
-      return score > 10 ? Math.round(score) : undefined; // the format is unknown here
+      switch (aniListFormat) {
+        case 'POINT_10':
+        case 'POINT_10_DECIMAL':
+          return Math.round(score * 10);
+        case 'POINT_5':
+          return Math.round(score * 20);
+        case 'POINT_3': // AniList's own values for its three smileys
+          return [35, 60, 85][Math.round(score) - 1];
+        default:
+          return Math.min(100, Math.round(score));
+      }
     default:
       return Math.min(100, Math.round(score * 10));
   }
 };
 
-/** My entry, from the other trackers (AniList first), else from the chapters read here. */
+/**
+ * My entry: each value from the first tracker that has it (AniList first), else
+ * from the chapters read here.
+ */
 const getEntry = async (
   novel: NovelInfo,
 ): Promise<
@@ -164,19 +178,10 @@ const getEntry = async (
         Number(b.trackerName === 'AniList') -
         Number(a.trackerName === 'AniList'),
     );
+  const firstOf = <T>(read: (item: (typeof links)[number]) => T) =>
+    links.map(read).find(Boolean) || undefined;
   const chapters = await getChapterNumbers(novel.id);
   const lastRead = getLastReadNumber(chapters);
-  if (links.length) {
-    const [{ trackerName, link }] = links;
-    return {
-      status: entryStatuses[link.status],
-      chapter: Math.max(link.progress, lastRead) || undefined,
-      score: toScore100(trackerName, link.score),
-      startedOn: link.startedOn ?? undefined,
-      finishedOn: link.finishedOn ?? undefined,
-    };
-  }
-
   const readDays = chapters
     .filter(chapter => !chapter.unread && chapter.readTime)
     .map(chapter => String(chapter.readTime).slice(0, 10))
@@ -187,11 +192,22 @@ const getEntry = async (
     chapters.every(chapter => !chapter.unread) &&
     releaseStatuses[novel.status ?? ''] === 'finished';
   const hasRead = chapters.some(chapter => !chapter.unread);
+  const status =
+    firstOf(({ link }) => entryStatuses[link.status]) ??
+    (isFinished ? 'completed' : hasRead ? 'current' : 'planning');
+  const aniListFormat = getTrackerAuths().AniList?.meta?.scoreFormat;
   return {
-    status: isFinished ? 'completed' : hasRead ? 'current' : 'planning',
-    chapter: lastRead || undefined,
-    startedOn: readDays[0],
-    finishedOn: isFinished ? readDays.at(-1) : undefined,
+    status,
+    chapter:
+      Math.max(firstOf(({ link }) => link.progress) ?? 0, lastRead) ||
+      undefined,
+    score: firstOf(({ trackerName, link }) =>
+      toScore100(trackerName, link.score, aniListFormat),
+    ),
+    startedOn: firstOf(({ link }) => link.startedOn) ?? readDays[0],
+    finishedOn:
+      firstOf(({ link }) => link.finishedOn) ??
+      (status === 'completed' ? readDays.at(-1) : undefined),
   };
 };
 

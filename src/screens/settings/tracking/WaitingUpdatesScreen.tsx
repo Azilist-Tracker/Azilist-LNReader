@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { useMMKVListener } from 'react-native-mmkv';
+import dayjs from 'dayjs';
+import relativeTime from 'dayjs/plugin/relativeTime';
 
 import { Appbar, Button, EmptyView, SafeAreaView } from '@components';
 import { getNovelById } from '@database/queries/NovelQueries';
@@ -16,7 +18,9 @@ import {
 import { showToast } from '@utils/showToast';
 import EntryRow from './EntryRow';
 
-const describe = ({ payload, trackerName, error }: WaitingUpdate) =>
+dayjs.extend(relativeTime);
+
+const describe = ({ payload, trackerName, error, failedAt }: WaitingUpdate) =>
   [
     payload.progress === undefined
       ? getString('trackingScreen.waiting.change', { name: trackerName })
@@ -24,7 +28,12 @@ const describe = ({ payload, trackerName, error }: WaitingUpdate) =>
           chapter: payload.progress,
           name: trackerName,
         }),
-    error,
+    failedAt
+      ? getString('trackingScreen.waiting.failed', {
+          time: dayjs(failedAt).fromNow(),
+          error: error ?? '',
+        })
+      : (error ?? getString('trackingScreen.waiting.notTried')),
   ]
     .filter(Boolean)
     .join('\n');
