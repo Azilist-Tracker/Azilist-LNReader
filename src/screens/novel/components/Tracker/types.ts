@@ -57,6 +57,10 @@ export interface TrackedItemCardProps {
   onSetStatus: () => void;
   onSetChapters: () => void;
   onSetScore: () => void;
+  /** Volumes and dates, for the trackers that have them. */
+  onSetValue?: (field: 'volume' | 'startedOn' | 'finishedOn') => void;
+  onRefresh: () => void;
+  onOpen?: () => void;
   getStatus: (status: string) => string | undefined;
 }
 

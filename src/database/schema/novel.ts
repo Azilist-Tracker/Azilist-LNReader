@@ -29,6 +29,8 @@ export const novel = sqliteTable(
     lastUpdatedAt: text('lastUpdatedAt'),
     fetchInterval: integer('fetchInterval').default(0),
     nextUpdate: text('nextUpdate'),
+    // Azit: how duplicate chapters are hidden (JSON); null shows them.
+    duplicateRule: text('duplicateRule'),
   },
   table => [
     uniqueIndex('novel_path_plugin_unique').on(table.path, table.pluginId),

@@ -19,6 +19,7 @@ const SetTrackChaptersDialogContent: React.FC<
 
   const handleSave = () => {
     onUpdateChapters(chapters);
+    onDismiss();
   };
 
   const handleChangeText = (text: string) => {
@@ -27,7 +28,7 @@ const SetTrackChaptersDialogContent: React.FC<
 
   return (
     <Dialog.Root visible onDismiss={onDismiss}>
-      <Dialog.Title>Chapters</Dialog.Title>
+      <Dialog.Title>{getString('trackingScreen.edit.chapters')}</Dialog.Title>
       <Dialog.Content>
         <TextInput
           value={chapters}

@@ -550,7 +550,8 @@
     "appLockEnablePrompt": "Confirm to turn on app lock",
     "appLockDisablePrompt": "Confirm to turn off app lock",
     "secureScreen": "Secure screen",
-    "secureScreenDesc": "Hide app content in recent apps and block screenshots and screen recordings"
+    "secureScreenDesc": "Hide app content in recent apps and block screenshots and screen recordings",
+    "byChapterNumber": "By chapter number"
   },
   "globalSearch": {
     "allSources": "all sources",
@@ -641,11 +642,17 @@
         "bookmarked": "Bookmarked",
         "downloaded": "Downloaded",
         "unread": "Unread",
-        "scanlators": "Ignore scanlators"
+        "scanlators": "Ignore scanlators",
+        "hideDuplicates": "Hide duplicate chapters",
+        "keepFirst": "Keep the first uploaded",
+        "keepLast": "Keep the last uploaded",
+        "showHidden": "Show hidden chapters (%{count})",
+        "unhideAll": "Unhide all chapters"
       },
       "order": {
         "byChapterName": "By chapter name",
-        "bySource": "By source"
+        "bySource": "By source",
+        "byChapterNumber": "By chapter number"
       }
     },
     "chapterChapnum": "Chapter %{num}",
@@ -750,7 +757,24 @@
     "tracked": "Tracked",
     "tracking": "Tracking",
     "unknownStatus": "Unknown status",
-    "updatedToast": "Updated %{name}"
+    "updatedToast": "Updated %{name}",
+    "missingChapters": "%{count} missing",
+    "selection": {
+      "hide": "Hide",
+      "unhide": "Unhide",
+      "edition": "Chapter edition",
+      "clearEdition": "Remove chapter edition"
+    },
+    "hiddenChapter": "Hidden",
+    "edition": {
+      "chapterLabel": "(Ch. %{number})",
+      "volumeLabel": "(Vol. %{number})",
+      "help": "Count these chapters as other chapter numbers, or as volumes (2 or 2-4). A chapter number fills the chapters after it. Trackers get the last number given. Leave blank to keep the chapter's own number.",
+      "allVolumes": "All are volumes",
+      "volume": "Volume",
+      "volumeHint": "2 or 2-4",
+      "number": "Number of %{name}"
+    }
   },
   "readerScreen": {
     "bottomSheet": {
@@ -892,10 +916,73 @@
   },
   "tracking": "Tracking",
   "trackingScreen": {
-    "info": "Tracking is one-way: reading progress is sent to external services. Link each novel individually using its tracking button.",
+    "info": "Link a novel with its tracking button. Chapters you read are sent to its trackers, and opening it can mark the chapters you read elsewhere.",
     "logOutMessage": "Log out from %{name}?",
     "revalidate": "Revalidate",
-    "services": "Services"
+    "services": "Services",
+    "logInFirst": "Log in to a tracker first",
+    "loggedIn": "Logged in to %{name}",
+    "progress": "Progress",
+    "updateOnMarkRead": "Update progress when marked as read",
+    "updateOnMarkReadDescription": "Marking chapters read by hand also updates the trackers",
+    "syncFromTrackers": "Auto sync progress from trackers",
+    "syncFromTrackersDescription": "Opening a novel marks the chapters you read elsewhere, and sends the ones a tracker is missing",
+    "syncedChapters": "%{count} chapters read elsewhere marked as read",
+    "linkFailed": "Could not link to %{name}: %{error}",
+    "updateFailed": "%{name}: %{error}",
+    "linkedTo": "Linked to %{title} on %{name}",
+    "addTracking": "Add tracking",
+    "edit": {
+      "invalidNumber": "Enter a valid number",
+      "invalidDate": "Use the format YYYY-MM-DD",
+      "status": "Status",
+      "chapters": "Chapters",
+      "score": "Score",
+      "volumes": "Volumes",
+      "startedOn": "Started",
+      "finishedOn": "Finished",
+      "today": "Today",
+      "notSet": "-",
+      "refresh": "Refresh",
+      "open": "Open on %{name}",
+      "refreshed": "%{name} refreshed"
+    },
+    "remove": {
+      "title": "Remove tracking",
+      "message": "%{title} will no longer be tracked on %{name}.",
+      "alsoRemote": "Also remove it from your %{name} library"
+    },
+    "waiting": {
+      "title": "Waiting to be sent",
+      "description": "The chapters read that a tracker could not receive yet, why, and a button to send them again",
+      "count": {
+        "one": "%{count} novel waiting",
+        "other": "%{count} novels waiting"
+      },
+      "none": "Everything is sent.",
+      "retry": "Retry now",
+      "sending": "Sending…",
+      "chapter": "Chapter %{chapter} · not sent to %{name}",
+      "change": "Change · not sent to %{name}",
+      "sentOne": "%{count} chapter sent to %{name}",
+      "sent": "%{count} chapters sent to %{name}",
+      "kept": "%{name} can't be reached: it will be sent later",
+      "still": "Some trackers still can't be reached"
+    },
+    "unlinked": {
+      "title": "Unlinked entries",
+      "description": "The novels of your library that are not linked to each tracker: open one to link it",
+      "none": "Every novel of your library is linked to %{name}"
+    },
+    "readingList": {
+      "title": "Add from reading list",
+      "description": "What you are reading on each tracker that no novel of your library is linked to: tap one to search it and add it",
+      "noTracker": "Log in to Azit Tracker, AniList or MyAnimeList first",
+      "none": "Everything you are reading on %{name} is in your library",
+      "progress": "Chapter %{chapter} read",
+      "hint": "Add %{title} to your library: it will be linked to %{name}",
+      "outdated": "%{name} can't be reached: this is the list of the last time"
+    }
   },
   "updates": "Updates",
   "updatesScreen": {
@@ -955,7 +1042,8 @@
     "chapterDownloadFailed": "Chapter download failed for %{novelName}",
     "taskQueued": "%{task} queued",
     "taskCompleted": "Completed",
-    "taskFailed": "Failed: %{error}"
+    "taskFailed": "Failed: %{error}",
+    "LINK_AZIT": "Linking novels to Azit"
   },
   "time": {
     "seconds": {
@@ -1093,5 +1181,106 @@
     "unlock": "Unlock",
     "unlockPrompt": "Unlock LNReader",
     "disabledNoDeviceLock": "App lock was turned off because your device no longer has a screen lock"
+  },
+  "downloadSettings": {
+    "afterReading": "Delete after reading",
+    "never": "Never",
+    "lastRead": "The chapter just read",
+    "before": {
+      "one": "The one before it",
+      "other": "%{count} chapters before it"
+    },
+    "afterMarkedRead": "Delete after marked as read",
+    "afterMarkedReadDescription": "The downloads of the chapters you mark as read by hand",
+    "afterAutoMarkedRead": "Delete after automatically marked as read",
+    "afterAutoMarkedReadDescription": "Also the ones a tracker sync marks as read when a novel is opened",
+    "deleteBookmarked": "Allow deleting bookmarked chapters",
+    "downloadAhead": "Download ahead while reading",
+    "downloadAheadDescription": "Works only when the chapter being read and the next one are downloaded",
+    "off": "Off",
+    "chapters": {
+      "one": "%{count} chapter",
+      "other": "%{count} chapters"
+    },
+    "custom": "Custom amount"
+  },
+  "azit": {
+    "description": "Your own Azit: novels only",
+    "serverLabel": "Server address (http://192.168.1.10:8080)",
+    "tokenLabel": "Device token (azd_…)",
+    "errors": {
+      "token": "Invalid or revoked device token",
+      "noServer": "Enter the address of your Azit",
+      "notFound": "This title is no longer in Azit",
+      "paused": "Tracking from devices is paused in Azit (Settings → Devices)",
+      "http": "HTTP error %{status}"
+    },
+    "autoLink": "Link novels already in Azit by themselves",
+    "autoLinkDescription": "Opening or reading a novel your Azit has links it. Nothing is created",
+    "link": {
+      "library": "Link the library now",
+      "libraryDescription": "Every novel your Azit already has, found by its page, AniList id or name. Nothing is created nor changed",
+      "migrate": "Migrate from AniList",
+      "migrateDescription": "Link every novel tracked on AniList to its Azit title",
+      "migrateExplanation": "Each novel linked to AniList is linked to its Azit title. Nothing is changed in Azit or on AniList, and titles Azit doesn't have are listed at the end. It runs in the background; running it again goes on where it stopped.",
+      "unlinkAniList": "Unlink AniList afterwards (in this app only)",
+      "start": "Start",
+      "started": "Linking novels to Azit…",
+      "summary": "%{linked} linked, %{missing} not found in Azit, %{failed} failed",
+      "report": "Last run",
+      "missing": "Not found in Azit",
+      "failed": "Failed"
+    },
+    "create": {
+      "searchResult": "Create in Azit: %{name}",
+      "title": "Create in Azit",
+      "from": "From %{name}",
+      "reading": "Reading the page…",
+      "failed": "Could not prepare the title: %{error}",
+      "retry": "Try again",
+      "existing": "Azit seems to have it already",
+      "existingText": "Link it, or go on to create a new title if it is another one.",
+      "similar": "Is it one of these?",
+      "similarText": "Titles of your Azit with a very close name. Link the right one, or go on to create a new title.",
+      "similarName": "Close to “%{name}”",
+      "linkThis": "Link this one",
+      "cover": "Cover",
+      "coverHint": "Uploaded to your Azit",
+      "noCover": "No cover",
+      "name": "Title",
+      "type": "Type",
+      "pickType": "Pick the type",
+      "types": {
+        "novel": "Novel",
+        "light_novel": "Light novel",
+        "web_novel": "Web novel"
+      },
+      "entry": "Your entry",
+      "chaptersRead": "Chapters read",
+      "volumesRead": "Volumes read",
+      "score": "Score (0-10)",
+      "startedOn": "Started (YYYY-MM-DD)",
+      "finishedOn": "Finished (YYYY-MM-DD)",
+      "details": "Details",
+      "altTitles": "Other titles (one per line)",
+      "authors": "Authors (comma separated)",
+      "genres": "Genres (comma separated)",
+      "release": "Publication",
+      "releases": {
+        "releasing": "Releasing",
+        "finished": "Finished",
+        "hiatus": "Hiatus",
+        "cancelled": "Cancelled",
+        "not_yet_released": "Not yet released"
+      },
+      "total": "Total chapters",
+      "summary": "Description",
+      "action": "Create and track",
+      "created": "%{title} created in Azit",
+      "createdNoCover": "%{title} created in Azit, but its cover could not be read",
+      "linked": "Linked to %{title}",
+      "error": "Could not create in Azit: %{error}",
+      "image": "Cover %{number}"
+    }
   }
 }

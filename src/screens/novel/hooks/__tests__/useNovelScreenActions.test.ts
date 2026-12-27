@@ -48,6 +48,7 @@ const setup = (withNovel = true) =>
       novel: withNovel ? novel : undefined,
       selectedIds: [],
       selectedChapters: [],
+      openChapterEdition: jest.fn(),
     }),
   ).result.current;
 

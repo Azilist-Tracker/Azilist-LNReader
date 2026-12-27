@@ -24,6 +24,7 @@ import { useNovelActions, useNovelValue } from '../NovelContext';
 import { UseBooleanReturnType } from '@hooks/index';
 import { useCustomNovelCover } from '../hooks/useCustomNovelCover';
 import { useSaveNovelCover } from '../hooks/useSaveNovelCover';
+import { useMissingChapters } from '../hooks/useMissingChapters';
 import { useResumeChapter } from '../hooks/useResumeChapter';
 import { NovelScreenProps } from '@navigators/types';
 import { useDownloadReconciliation } from '../hooks/useDownloadReconciliation';
@@ -44,6 +45,7 @@ import {
 } from '@components/NativeChapterList';
 import { CHAPTER_BATCH_SIZE } from '@database/constants';
 import { getChapter } from '@database/queries/ChapterQueries';
+import { getChapterView } from '@hooks/persisted/useNovel/types';
 
 type NovelScreenListProps = {
   headerOpacity: SharedValue<number>;
@@ -59,6 +61,7 @@ type NovelScreenListProps = {
   };
   deleteDownloadSnackbar?: UseBooleanReturnType;
   onRefresh: () => void;
+  onLinked?: () => void;
   updating: boolean;
 };
 
@@ -80,6 +83,7 @@ const NovelScreenList = ({
   setSelected,
   deleteDownloadSnackbar,
   onRefresh,
+  onLinked,
   updating,
 }: NovelScreenListProps) => {
   const chapters = useNovelValue('chapters');
@@ -92,7 +96,11 @@ const NovelScreenList = ({
   const novelSettings = useNovelValue('novelSettings');
   const pageIndex = useNovelValue('pageIndex');
   const storedLastRead = useNovelValue('lastRead');
-  const lastRead = useResumeChapter(storedLastRead, chapters);
+  const chapterView = useMemo(
+    () => getChapterView(novelSettings),
+    [novelSettings],
+  );
+  const lastRead = useResumeChapter(storedLastRead, chapters, chapterView);
   const {
     deleteChapter,
     setNovel,
@@ -240,6 +248,11 @@ const NovelScreenList = ({
   const onRequestRange = useCallback(
     (_start: number, end: number) => requestUpTo(end),
     [requestUpTo],
+  );
+
+  const missingChapters = useMissingChapters(
+    hasNovel && pages.length <= 1 ? novelId : undefined,
+    chapters,
   );
 
   // --- Stable callbacks ---
@@ -412,6 +425,7 @@ const NovelScreenList = ({
           saveNovelCover={saveNovelCover}
           theme={theme}
           totalChapters={batchInformation.totalChapters}
+          missingChapters={missingChapters}
           trackerSheetRef={trackerSheetRef}
         />
         {paginationControl}
@@ -431,6 +445,7 @@ const NovelScreenList = ({
       saveNovelCover,
       theme,
       batchInformation.totalChapters,
+      missingChapters,
       paginationControl,
       showSkeleton,
     ],
@@ -478,7 +493,11 @@ const NovelScreenList = ({
             bottomSheetRef={novelBottomSheetRef}
             theme={theme}
           />
-          <TrackSheet bottomSheetRef={trackerSheetRef} novel={novel} />
+          <TrackSheet
+            bottomSheetRef={trackerSheetRef}
+            novel={novel}
+            onLinked={onLinked}
+          />
           {(novel.totalPages ?? 0) > 1 || pages.length > 1 ? (
             <PageNavigationBottomSheet
               bottomSheetRef={pageNavigationSheetRef}

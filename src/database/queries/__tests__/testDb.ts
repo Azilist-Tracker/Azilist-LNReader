@@ -44,10 +44,17 @@ const MIGRATION_STATEMENTS = [
 	position integer DEFAULT 0,
 	progress integer,
 	scanlator text,
-	timeSpent integer DEFAULT 0
+	timeSpent integer DEFAULT 0,
+	recognizedNumber real,
+	hidden integer DEFAULT false,
+	duplicate integer DEFAULT false,
+	editionVolume integer,
+	editionStart real,
+	editionEnd real
 )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS chapter_novel_path_unique ON Chapter (novelId, path)`,
   `CREATE INDEX IF NOT EXISTS chapterNovelIdIndex ON Chapter (novelId, position, page, id)`,
+  `CREATE INDEX IF NOT EXISTS chapterNovelVisibleIndex ON Chapter (novelId, unread, hidden, duplicate)`,
   `CREATE TABLE IF NOT EXISTS Novel (
 	id integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	path text NOT NULL,
@@ -68,7 +75,8 @@ const MIGRATION_STATEMENTS = [
 	lastReadAt text,
 	lastUpdatedAt text,
 	fetchInterval integer DEFAULT 0,
-	nextUpdate text
+	nextUpdate text,
+	duplicateRule text
 )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS novel_path_plugin_unique ON Novel (path, pluginId)`,
   `CREATE INDEX IF NOT EXISTS NovelIndex ON Novel (pluginId, path, id, inLibrary)`,

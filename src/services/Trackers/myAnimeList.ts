@@ -147,6 +147,31 @@ export const myAnimeListTracker: Tracker = {
     };
   },
   updateUserListEntry: updateMyAnimeListEntry,
+  getReadingList: async auth => {
+    const entries: any[] = [];
+    let url: string | undefined =
+      `${baseApiUrl}/users/@me/mangalist?status=reading&fields=media_type,list_status&limit=1000&nsfw=true`;
+    while (url) {
+      const response: Response = await fetch(url, {
+        headers: { Authorization: `Bearer ${auth.accessToken}` },
+      });
+      if (!response.ok) {
+        throw new Error(`MyAnimeList answered ${response.status}`);
+      }
+      const page: any = await response.json();
+      entries.push(...page.data);
+      url = page.paging?.next;
+    }
+    return entries
+      .filter(({ node }) => ['light_novel', 'novel'].includes(node.media_type))
+      .map(({ node, list_status }) => ({
+        id: node.id,
+        title: node.title,
+        coverImage: node.main_picture?.large ?? node.main_picture?.medium ?? '',
+        progress: list_status?.num_chapters_read ?? 0,
+      }));
+  },
+  getEntryUrl: id => `https://myanimelist.net/manga/${id}`,
 };
 
 async function updateMyAnimeListEntry(

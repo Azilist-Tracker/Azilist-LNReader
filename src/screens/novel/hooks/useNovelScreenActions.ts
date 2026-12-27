@@ -11,6 +11,8 @@ import {
 import { ChapterInfo, NovelInfo } from '@database/types';
 import { useDownload } from '@hooks/persisted';
 import { resolveUrl } from '@services/plugin/fetch';
+import { getString } from '@i18n/translations';
+import { getChapterEdition } from '@utils/chapterEdition';
 import { getErrorMessage } from '@utils/error';
 import { showToast } from '@utils/showToast';
 import { MaterialDesignIconName } from '@type/icon';
@@ -32,6 +34,8 @@ interface UseNovelScreenActionsOptions {
   novel?: NovelInfo;
   selectedIds: number[];
   selectedChapters: ChapterInfo[];
+  /** Opens the Chapter edition window for these chapters. */
+  openChapterEdition: (chapterIds: number[]) => void;
 }
 
 export const useNovelScreenActions = ({
@@ -40,6 +44,7 @@ export const useNovelScreenActions = ({
   novel,
   selectedIds,
   selectedChapters,
+  openChapterEdition,
 }: UseNovelScreenActionsOptions) => {
   const {
     bookmarkChapters,
@@ -48,6 +53,8 @@ export const useNovelScreenActions = ({
     markChaptersUnreadAndResetProgress,
     markPreviouschaptersRead,
     markPreviousChaptersUnread,
+    setChaptersHidden,
+    setChapterEditions,
   } = useNovelActions();
   const { downloadChapters } = useDownload();
 
@@ -213,7 +220,50 @@ export const useNovelScreenActions = ({
     selectedChapters,
   ]);
 
+  /** The rarer ones, behind the selection bar's menu. */
+  const selectionMenu = useMemo(() => {
+    const items: { title: string; onPress: () => void }[] = [];
+    const isLoaded = selectedIds.length === selectedChapters.length;
+    const add = (title: string, action: () => void) =>
+      items.push({
+        title,
+        onPress: () => {
+          action();
+          clearSelection();
+        },
+      });
+
+    if (!isLoaded || selectedChapters.some(chapter => !chapter.hidden)) {
+      add(getString('novelScreen.selection.hide'), () =>
+        setChaptersHidden(selectedIds, true),
+      );
+    }
+    if (selectedChapters.some(chapter => chapter.hidden)) {
+      add(getString('novelScreen.selection.unhide'), () =>
+        setChaptersHidden(selectedIds, false),
+      );
+    }
+    items.push({
+      title: getString('novelScreen.selection.edition'),
+      onPress: () => openChapterEdition(selectedIds),
+    });
+    if (selectedChapters.some(chapter => getChapterEdition(chapter))) {
+      add(getString('novelScreen.selection.clearEdition'), () =>
+        setChapterEditions(selectedIds.map(chapterId => ({ chapterId }))),
+      );
+    }
+    return items;
+  }, [
+    clearSelection,
+    openChapterEdition,
+    selectedChapters,
+    selectedIds,
+    setChapterEditions,
+    setChaptersHidden,
+  ]);
+
   return {
+    selectionMenu,
     deleteDownloadedChapters,
     downloadAvailableChapters,
     downloadChapters,

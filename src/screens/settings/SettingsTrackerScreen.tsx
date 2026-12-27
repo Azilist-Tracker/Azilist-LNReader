@@ -1,22 +1,33 @@
 import { useState } from 'react';
-import { Image, ImageSourcePropType, StyleSheet, View } from 'react-native';
-import { Provider, Switch } from 'react-native-paper';
+import {
+  Image,
+  ImageSourcePropType,
+  ScrollView,
+  StyleSheet,
+} from 'react-native';
+import { useMMKVListener } from 'react-native-mmkv';
+import { Provider } from 'react-native-paper';
 
 import { getTracker, useTheme, useTracker } from '@hooks/persisted';
-import { Appbar, ConfirmationDialog, List, SafeAreaView } from '@components';
+import {
+  Appbar,
+  ConfirmationDialog,
+  List,
+  SafeAreaView,
+  SwitchItem,
+} from '@components';
 import { TrackerSettingsScreenProps } from '@navigators/types';
 import { getString } from '@i18n/translations';
 import TrackerLoginDialog from './components/TrackerLoginDialog';
 import { authenticateWithCredentials as mangaUpdatesAuth } from '@services/Trackers/mangaUpdates';
 import { authenticateWithCredentials as kitsuAuth } from '@services/Trackers/kitsu';
 import { authenticateWithCredentials as azitAuth } from '@services/Trackers/azit';
-import {
-  flushQueue,
-  getAzitAuth,
-  getQueue,
-  isAutoLinkOn,
-  setAutoLink,
-} from '@services/Trackers/azitSync';
+import { getLinks, trackSettings } from '@services/Trackers/trackLinks';
+import { forgetReadingList } from '@services/Trackers/readingList';
+import { getWaiting } from '@services/Trackers/trackSync';
+import type { TrackerName } from '@services/Trackers';
+import { backgroundTasks } from '@services/backgroundTasks';
+import AzitSettings from './tracking/AzitSettings';
 import { showToast } from '@utils/showToast';
 
 const TrackerLogo = ({ source }: { source: ImageSourcePropType }) => (
@@ -38,10 +49,21 @@ const azitLogo = <TrackerLogo source={require('../../../assets/azit.png')} />;
 
 const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
   const theme = useTheme();
-  const { isTrackerAuthenticated, setTracker, removeTracker, getTrackerAuth } =
-    useTracker();
-  const [azitAutoLink, setAzitAutoLink] = useState(isAutoLinkOn());
-  const [azitQueued, setAzitQueued] = useState(getQueue().length);
+  const {
+    isTrackerAuthenticated,
+    setTracker,
+    removeTracker,
+    getTrackerAuth,
+    getAuthenticatedTrackers,
+  } = useTracker();
+  const [syncFromTrackers, setSyncFromTrackers] = useState(
+    trackSettings.syncFromTrackers.get,
+  );
+  const [updateOnMarkRead, setUpdateOnMarkRead] = useState(
+    trackSettings.updateOnMarkRead.get,
+  );
+  const [waitingCount, setWaitingCount] = useState(() => getWaiting().length);
+  useMMKVListener(() => setWaitingCount(getWaiting().length));
 
   // Tracker Modal for logout confirmation
   const [logoutTrackerName, setLogoutTrackerName] = useState<string>('');
@@ -83,7 +105,16 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
 
       setTracker(credentialLoginTracker, auth);
       hideCredentialLogin();
-      showToast(`Successfully logged in to ${credentialLoginTracker}`);
+      showToast(
+        getString('trackingScreen.loggedIn', { name: credentialLoginTracker }),
+      );
+      if (credentialLoginTracker === 'Azit') {
+        // The novels Azit already has link themselves, in the background.
+        backgroundTasks.enqueue({
+          name: 'LINK_AZIT',
+          data: { fromAniList: false, unlinkAniList: false },
+        });
+      }
     } catch (error) {
       if (error instanceof Error) {
         throw error; /* Let the dialog handle the error display */
@@ -103,12 +134,9 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
           handleGoBack={() => navigation.goBack()}
           theme={theme}
         />
-        <View
-          style={[
-            { backgroundColor: theme.background },
-            styles.flex1,
-            styles.screenPadding,
-          ]}
+        <ScrollView
+          style={[{ backgroundColor: theme.background }, styles.flex1]}
+          contentContainerStyle={styles.screenPadding}
         >
           <List.Section>
             <List.SubHeader theme={theme}>
@@ -178,7 +206,7 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
             />
             <List.Item
               title="Azit Tracker"
-              description="Your own Azit: novels only"
+              description={getString('azit.description')}
               left={azitLogo}
               right={isTrackerAuthenticated('Azit') ? 'check' : undefined}
               onPress={() => {
@@ -190,47 +218,68 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
               }}
               theme={theme}
             />
-            {isTrackerAuthenticated('Azit') ? (
+            {getAuthenticatedTrackers().length ? (
               <>
-                <List.SubHeader theme={theme}>Azit Tracker</List.SubHeader>
+                <List.SubHeader theme={theme}>
+                  {getString('trackingScreen.progress')}
+                </List.SubHeader>
+                <SwitchItem
+                  label={getString('trackingScreen.updateOnMarkRead')}
+                  description={getString(
+                    'trackingScreen.updateOnMarkReadDescription',
+                  )}
+                  value={updateOnMarkRead}
+                  theme={theme}
+                  onPress={() => {
+                    trackSettings.updateOnMarkRead.set(!updateOnMarkRead);
+                    setUpdateOnMarkRead(!updateOnMarkRead);
+                  }}
+                />
+                <SwitchItem
+                  label={getString('trackingScreen.syncFromTrackers')}
+                  description={getString(
+                    'trackingScreen.syncFromTrackersDescription',
+                  )}
+                  value={syncFromTrackers}
+                  theme={theme}
+                  onPress={() => {
+                    trackSettings.syncFromTrackers.set(!syncFromTrackers);
+                    setSyncFromTrackers(!syncFromTrackers);
+                  }}
+                />
                 <List.Item
-                  title="Link novels already in Azit by themselves"
-                  description="Reading a novel your Azit has links it (nothing is created)"
-                  right={
-                    <Switch
-                      value={azitAutoLink}
-                      onValueChange={value => {
-                        setAutoLink(value);
-                        setAzitAutoLink(value);
-                      }}
-                    />
+                  title={getString('trackingScreen.waiting.title')}
+                  description={
+                    waitingCount
+                      ? getString('trackingScreen.waiting.count', {
+                          count: waitingCount,
+                        })
+                      : getString('trackingScreen.waiting.description')
                   }
+                  onPress={() => navigation.navigate('WaitingUpdates')}
                   theme={theme}
                 />
                 <List.Item
-                  title="Novels not linked to Azit"
-                  description="Your library novels Azit does not track yet: open one to link it"
-                  onPress={() => navigation.navigate('AzitUnlinked')}
+                  title={getString('trackingScreen.unlinked.title')}
+                  description={getString('trackingScreen.unlinked.description')}
+                  onPress={() => navigation.navigate('TrackerUnlinked')}
                   theme={theme}
                 />
-                {azitQueued > 0 ? (
-                  <List.Item
-                    title={`${azitQueued} update(s) waiting for Azit`}
-                    description="Kept while Azit could not be reached: tap to send them now"
-                    onPress={async () => {
-                      const auth = getAzitAuth();
-                      const sent = auth ? await flushQueue(auth) : 0;
-                      setAzitQueued(getQueue().length);
-                      showToast(
-                        sent
-                          ? `Sent ${sent} update(s) to Azit`
-                          : 'Azit still cannot be reached',
-                      );
-                    }}
-                    theme={theme}
-                  />
-                ) : null}
+                <List.Item
+                  title={getString('trackingScreen.readingList.title')}
+                  description={getString(
+                    'trackingScreen.readingList.description',
+                  )}
+                  onPress={() => navigation.navigate('ReadingList')}
+                  theme={theme}
+                />
               </>
+            ) : null}
+            {isTrackerAuthenticated('Azit') ? (
+              <AzitSettings
+                theme={theme}
+                hasAniList={getLinks({ trackerName: 'AniList' }).length > 0}
+              />
             ) : null}
             <List.InfoItem
               title={getString('trackingScreen.info')}
@@ -303,7 +352,8 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
             confirmLabel={getString('common.logout')}
             confirmTone="danger"
             onConfirm={() => {
-              removeTracker(logoutTrackerName as any);
+              removeTracker(logoutTrackerName as TrackerName);
+              forgetReadingList(logoutTrackerName as TrackerName);
               hideModal();
             }}
             onDismiss={hideModal}
@@ -317,16 +367,16 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
               credentialLoginTracker === 'Kitsu'
                 ? 'Email'
                 : credentialLoginTracker === 'Azit'
-                  ? 'Azit address (http://192.168.1.20:8080)'
+                  ? getString('azit.serverLabel')
                   : 'Username'
             }
             passwordLabel={
               credentialLoginTracker === 'Azit'
-                ? 'Device token (azd_...)'
+                ? getString('azit.tokenLabel')
                 : 'Password'
             }
           />
-        </View>
+        </ScrollView>
       </Provider>
     </SafeAreaView>
   );

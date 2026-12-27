@@ -21,7 +21,7 @@ import {
   getNovelByPath as defaultGetNovelByPath,
   insertNovelAndChapters as defaultInsertNovelAndChapters,
 } from '@database/queries/NovelQueries';
-import { ChapterInfo, NovelInfo } from '@database/types';
+import { ChapterInfo, ChapterView, NovelInfo } from '@database/types';
 import {
   fetchNovel as defaultFetchNovel,
   fetchPage as defaultFetchPage,
@@ -67,7 +67,7 @@ const getBootstrapKey = ({
   pageIndex: number;
   settingsSort: ChapterOrderKey;
   settingsFilter: ChapterFilterKey[];
-  excludedScanlators?: string[];
+  excludedScanlators?: ChapterView | string[];
 }) =>
   JSON.stringify([
     pluginId,
@@ -214,7 +214,7 @@ export const createBootstrapService = (
     pageIndex: number;
     settingsSort: ChapterOrderKey;
     settingsFilter: ChapterFilterKey[];
-    excludedScanlators?: string[];
+    excludedScanlators?: ChapterView | string[];
   }): Promise<ChapterLoadResult> => {
     const page = pages[pageIndex] ?? pages[0] ?? '1';
     let newChapters: ChapterInfo[] = [];
@@ -294,7 +294,7 @@ export const createBootstrapService = (
     settingsSort: ChapterOrderKey;
     settingsFilter: ChapterFilterKey[];
     batchInformation: BatchInfo;
-    excludedScanlators?: string[];
+    excludedScanlators?: ChapterView | string[];
   }) => {
     const page = pages[pageIndex];
     const nextBatch = batchInformation.batch + 1;
@@ -337,7 +337,7 @@ export const createBootstrapService = (
     settingsFilter: ChapterFilterKey[];
     batchInformation: BatchInfo;
     onBatchLoaded: (batch: number, chapters: ChapterInfo[]) => void;
-    excludedScanlators?: string[];
+    excludedScanlators?: ChapterView | string[];
   }) => {
     const page = pages[pageIndex] ?? '1';
     if (!novel || !page || targetBatch <= batchInformation.batch) {
@@ -384,7 +384,7 @@ export const createBootstrapService = (
     settingsSort: ChapterOrderKey;
     settingsFilter: ChapterFilterKey[];
     loadedBatch: number;
-    excludedScanlators?: string[];
+    excludedScanlators?: ChapterView | string[];
   }): Promise<Pick<ChapterLoadResult, 'chapters' | 'batchInformation'>> => {
     const page = pages[pageIndex] ?? '1';
     const chapterCount = await deps.getChapterCount(
@@ -426,7 +426,7 @@ export const createBootstrapService = (
     pageIndex: number;
     settingsSort: ChapterOrderKey;
     settingsFilter: ChapterFilterKey[];
-    excludedScanlators?: string[];
+    excludedScanlators?: ChapterView | string[];
     lastRead?: ChapterInfo;
   }): Promise<BootstrapResult> => {
     const key = getBootstrapKey({
@@ -508,7 +508,7 @@ export const createBootstrapService = (
     pageIndex: number;
     settingsSort: ChapterOrderKey;
     settingsFilter: ChapterFilterKey[];
-    excludedScanlators?: string[];
+    excludedScanlators?: ChapterView | string[];
     lastRead?: ChapterInfo;
   }): BootstrapResult => {
     try {
@@ -528,7 +528,9 @@ export const createBootstrapService = (
       const chapterCount =
         settingsFilter.length === 0 &&
         pages.length === 1 &&
-        (!excludedScanlators || excludedScanlators.length === 0)
+        (!excludedScanlators ||
+          (Array.isArray(excludedScanlators) &&
+            excludedScanlators.length === 0))
           ? (novel.totalChapters ?? 0)
           : deps.getChapterCountSync(
               novel.id,

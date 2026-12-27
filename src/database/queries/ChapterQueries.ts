@@ -18,7 +18,7 @@ import {
   notInArray,
 } from 'drizzle-orm';
 import { showToast } from '@utils/showToast';
-import { ChapterInfo, DownloadedChapter, Update } from '../types';
+import { ChapterInfo, ChapterView, DownloadedChapter, Update } from '../types';
 import { ChapterItem } from '@plugins/types';
 
 import { getString } from '@i18n/translations';
@@ -34,7 +34,14 @@ import {
 } from '@database/constants';
 import { chapterFilterToSQL, chapterOrderToSQL } from '@database/utils/parser';
 import { castInt } from '@database/manager/manager';
-import { createNovelTriggerQueryUpdate } from '@database/queryStrings/triggers';
+import {
+  createNovelTriggerQueryUpdate,
+  VISIBLE_CHAPTER,
+} from '@database/queryStrings/triggers';
+import {
+  recognizeChapterNumber,
+  refreshDuplicateChapters,
+} from './ChapterMarkQueries';
 
 const CHAPTER_ID_BATCH_SIZE = 500;
 const chunkChapterIds = (chapterIds: number[]) =>
@@ -67,6 +74,13 @@ export const insertChapters = async (
 
   const nowSql = sql`strftime('%Y-%m-%dT%H:%M:%fZ','now')`;
 
+  const novel = await dbManager
+    .select({ name: novelSchema.name })
+    .from(novelSchema)
+    .where(eq(novelSchema.id, novelId))
+    .get();
+  const novelName = novel?.name ?? '';
+
   const rows = chapters.map((c, index) => {
     let scanlatorStr: string | null = null;
     if (c.scanlator) {
@@ -75,9 +89,10 @@ export const insertChapters = async (
         : c.scanlator;
     }
 
+    const name = c.name || `Chapter ${index + 1}`;
     return {
       path: c.path,
-      name: c.name || `Chapter ${index + 1}`,
+      name,
       releaseTime:
         c.releaseTime ?? (options?.preferNullReleaseTime ? null : ''),
       novelId,
@@ -85,6 +100,11 @@ export const insertChapters = async (
       page: options?.page ?? c.page ?? '1',
       position: index,
       scanlator: scanlatorStr,
+      recognizedNumber: recognizeChapterNumber(
+        novelName,
+        name,
+        c.chapterNumber,
+      ),
     };
   });
 
@@ -146,6 +166,7 @@ export const insertChapters = async (
         page: ph('page'),
         position: ph('position'),
         scanlator: ph('scanlator'),
+        recognizedNumber: ph('recognizedNumber'),
         ...(options?.touchUpdatedTime ? { updatedTime: nowSql } : {}),
       })
       .onConflictDoUpdate({
@@ -159,6 +180,7 @@ export const insertChapters = async (
           releaseTime: releaseTimeSql,
           chapterNumber: sql`excluded.chapterNumber`,
           scanlator: sql`excluded.scanlator`,
+          recognizedNumber: sql`excluded.recognizedNumber`,
         },
         where: sql`NOT (
           ${chapterSchema.page} IS excluded.page
@@ -167,10 +189,12 @@ export const insertChapters = async (
           AND ${chapterSchema.releaseTime} IS ${releaseTimeSql}
           AND ${chapterSchema.chapterNumber} IS excluded.chapterNumber
           AND ${chapterSchema.scanlator} IS excluded.scanlator
+          AND ${chapterSchema.recognizedNumber} IS excluded.recognizedNumber
         )`,
       })
       .prepare(),
   );
+  await refreshDuplicateChapters(novelId);
 };
 
 export const markChapterRead = async (chapterId: number): Promise<void> => {
@@ -293,7 +317,7 @@ export const markAllChaptersUnread = async (
     );
     await tx.execute(
       `UPDATE Novel
-       SET chaptersUnread = (SELECT COUNT(*) FROM Chapter WHERE Chapter.novelId = Novel.id)
+       SET chaptersUnread = (SELECT COUNT(*) FROM Chapter WHERE Chapter.novelId = Novel.id AND ${VISIBLE_CHAPTER})
        WHERE id IN (${placeholders(ids)})`,
       ids,
     );
@@ -578,6 +602,22 @@ export const getCustomPages = (novelId: number) => {
   );
 };
 
+/** Chapters hidden by hand, or as the copy of another chapter, stay out. */
+const visibleChapter = sql.raw(VISIBLE_CHAPTER);
+
+const toChapterView = (view?: ChapterView | string[]): ChapterView =>
+  Array.isArray(view) ? { excludedScanlators: view } : (view ?? {});
+
+const viewToSQL = (view?: ChapterView | string[]) => {
+  const { excludedScanlators, showHidden } = toChapterView(view);
+  return and(
+    showHidden ? sql`${chapterSchema.duplicate} IS NOT 1` : visibleChapter,
+    scanlatorFilterToSQL(excludedScanlators),
+  );
+};
+
+const chapterNumberSql = sql<number>`COALESCE(${chapterSchema.editionStart}, ${chapterSchema.recognizedNumber}, ${chapterSchema.chapterNumber}, -1)`;
+
 const scanlatorFilterToSQL = (excludedScanlators?: string[]) => {
   if (!excludedScanlators || excludedScanlators.length === 0) {
     return undefined;
@@ -593,13 +633,13 @@ const chapterConditions = (
   novelId: number,
   page?: string,
   filter?: ChapterFilterKey[],
-  excludedScanlators?: string[],
+  view?: ChapterView | string[],
 ) =>
   and(
     eq(chapterSchema.novelId, novelId),
     page === undefined ? undefined : eq(chapterSchema.page, page),
     chapterFilterToSQL(filter),
-    scanlatorFilterToSQL(excludedScanlators),
+    viewToSQL(view),
   );
 
 const novelChaptersQuery = (
@@ -608,14 +648,12 @@ const novelChaptersQuery = (
   filter?: ChapterFilterKey[],
   page?: string,
   limit = CHAPTER_BATCH_SIZE,
-  excludedScanlators?: string[],
+  view?: ChapterView | string[],
 ) =>
   dbManager
     .select()
     .from(chapterSchema)
-    .where(
-      chapterConditions(novelId, page || undefined, filter, excludedScanlators),
-    )
+    .where(chapterConditions(novelId, page || undefined, filter, view))
     .orderBy(chapterOrderToSQL(sort))
     .limit(limit);
 
@@ -669,6 +707,7 @@ export const getAllUndownloadedChapters = async (
       and(
         eq(chapterSchema.novelId, novelId),
         eq(chapterSchema.isDownloaded, false),
+        visibleChapter,
       ),
     )
     .orderBy(asc(castInt(chapterSchema.page)), asc(chapterSchema.position));
@@ -685,6 +724,7 @@ export const getAllUndownloadedAndUnreadChapters = async (
       and(
         eq(chapterSchema.novelId, novelId),
         eq(chapterSchema.isDownloaded, false),
+        visibleChapter,
         eq(chapterSchema.unread, true),
       ),
     )
@@ -766,14 +806,9 @@ export const getPageChapters = async (
   page?: string,
   offset?: number,
   limit?: number,
-  excludedScanlators?: string[],
+  view?: ChapterView | string[],
 ): Promise<ChapterInfo[]> => {
-  const conditions = chapterConditions(
-    novelId,
-    page || '1',
-    filter,
-    excludedScanlators,
-  );
+  const conditions = chapterConditions(novelId, page || '1', filter, view);
 
   const query = dbManager
     .select()
@@ -798,14 +833,9 @@ export const getPageChapterIds = async (
   novelId: number,
   filter?: ChapterFilterKey[],
   page?: string,
-  excludedScanlators?: string[],
+  view?: ChapterView | string[],
 ): Promise<number[]> => {
-  const conditions = chapterConditions(
-    novelId,
-    page || '1',
-    filter,
-    excludedScanlators,
-  );
+  const conditions = chapterConditions(novelId, page || '1', filter, view);
 
   const rows = await dbManager
     .select({ id: chapterSchema.id })
@@ -842,14 +872,9 @@ export const getChapterCount = async (
   novelId: number,
   page: string = '1',
   filter?: ChapterFilterKey[],
-  excludedScanlators?: string[],
+  view?: ChapterView | string[],
 ) => {
-  const conditions = chapterConditions(
-    novelId,
-    page,
-    filter,
-    excludedScanlators,
-  );
+  const conditions = chapterConditions(novelId, page, filter, view);
 
   return dbManager.$count(chapterSchema, conditions);
 };
@@ -858,14 +883,9 @@ export const getChapterCountSync = (
   novelId: number,
   page: string = '1',
   filter?: ChapterFilterKey[],
-  excludedScanlators?: string[],
+  view?: ChapterView | string[],
 ): number => {
-  const conditions = chapterConditions(
-    novelId,
-    page,
-    filter,
-    excludedScanlators,
-  );
+  const conditions = chapterConditions(novelId, page, filter, view);
 
   // Using count(*) as name because the current drizzle version generates wrong type
   const result = dbManager.getSync(
@@ -884,7 +904,7 @@ export const getPageChaptersBatched = (
   filter?: ChapterFilterKey[],
   page?: string,
   batch: number = 0,
-  excludedScanlators?: string[],
+  view?: ChapterView | string[],
 ) => {
   return getPageChapters(
     novelId,
@@ -893,7 +913,7 @@ export const getPageChaptersBatched = (
     page,
     batch * CHAPTER_BATCH_SIZE,
     CHAPTER_BATCH_SIZE,
-    excludedScanlators,
+    view,
   );
 };
 
@@ -917,21 +937,24 @@ export const getFirstUnreadChapter = (
   novelId: number,
   filter?: ChapterFilterKey[],
   page?: string,
-  excludedScanlators?: string[],
+  view?: ChapterView | string[],
 ) => {
   const conditions = [
     eq(chapterSchema.novelId, novelId),
     eq(chapterSchema.page, page || '1'),
     eq(chapterSchema.unread, true),
     chapterFilterToSQL(filter),
-    scanlatorFilterToSQL(excludedScanlators),
+    viewToSQL(view),
   ].filter(Boolean) as any[];
   return dbManager.getSync(
     dbManager
       .select()
       .from(chapterSchema)
       .where(and(...conditions))
-      .orderBy(asc(chapterSchema.position))
+      .orderBy(
+        ...(toChapterView(view).byNumber ? [asc(chapterNumberSql)] : []),
+        asc(chapterSchema.position),
+      )
       .limit(1),
   );
 };
@@ -952,30 +975,58 @@ export const getNovelChaptersByName = async (
     .all();
 };
 
+/** Where the reader stands: the position, or the number then the position. */
+const besideChapter = (
+  direction: 'next' | 'prev',
+  chapterPosition: number,
+  view: ChapterView,
+) => {
+  const beyond = direction === 'next' ? gt : lt;
+  const byPosition = beyond(chapterSchema.position, castInt(chapterPosition));
+  if (!view.byNumber || !view.current) {
+    return byPosition;
+  }
+  const { editionStart, recognizedNumber, chapterNumber } = view.current;
+  const number = editionStart ?? recognizedNumber ?? chapterNumber ?? -1;
+  return or(
+    beyond(chapterNumberSql, number),
+    and(eq(chapterNumberSql, number), byPosition),
+  );
+};
+
+/** A hidden copy being read is not followed by the chapter it is a copy of. */
+const notCopyOfCurrent = ({ current }: ChapterView) =>
+  current?.duplicate && current.recognizedNumber != null
+    ? sql`NOT (${chapterSchema.page} IS ${current.page} AND ${chapterSchema.recognizedNumber} IS ${current.recognizedNumber})`
+    : undefined;
+
 export const getPrevChapter = async (
   novelId: number,
   chapterPosition: number,
   page: string,
-  excludedScanlators?: string[],
+  view?: ChapterView | string[],
 ) => {
-  const conditions = [
-    eq(chapterSchema.novelId, novelId),
-    or(
-      and(
-        eq(chapterSchema.page, castInt(page)),
-        lt(chapterSchema.position, castInt(chapterPosition)),
-      ),
-      lt(chapterSchema.page, castInt(page)),
-    ),
-    scanlatorFilterToSQL(excludedScanlators),
-  ].filter(Boolean) as any[];
-
+  const chapterView = toChapterView(view);
   return dbManager
     .select()
     .from(chapterSchema)
-    .where(and(...conditions))
+    .where(
+      and(
+        eq(chapterSchema.novelId, novelId),
+        or(
+          and(
+            eq(chapterSchema.page, castInt(page)),
+            besideChapter('prev', chapterPosition, chapterView),
+          ),
+          lt(chapterSchema.page, castInt(page)),
+        ),
+        viewToSQL(chapterView),
+        notCopyOfCurrent(chapterView),
+      ),
+    )
     .orderBy(
       desc(castInt(chapterSchema.page)),
+      ...(chapterView.byNumber ? [desc(chapterNumberSql)] : []),
       desc(castInt(chapterSchema.position)),
       desc(chapterSchema.id),
     )
@@ -987,31 +1038,69 @@ export const getNextChapter = async (
   novelId: number,
   chapterPosition: number,
   page: string,
-  excludedScanlators?: string[],
+  view?: ChapterView | string[],
 ) => {
-  const conditions = [
-    eq(chapterSchema.novelId, novelId),
-    or(
-      and(
-        eq(chapterSchema.page, castInt(page)),
-        gt(chapterSchema.position, castInt(chapterPosition)),
-      ),
-      gt(chapterSchema.page, castInt(page)),
-    ),
-    scanlatorFilterToSQL(excludedScanlators),
-  ].filter(Boolean) as any[];
-
+  const chapterView = toChapterView(view);
   return dbManager
     .select()
     .from(chapterSchema)
-    .where(and(...conditions))
+    .where(
+      and(
+        eq(chapterSchema.novelId, novelId),
+        or(
+          and(
+            eq(chapterSchema.page, castInt(page)),
+            besideChapter('next', chapterPosition, chapterView),
+          ),
+          gt(chapterSchema.page, castInt(page)),
+        ),
+        viewToSQL(chapterView),
+        notCopyOfCurrent(chapterView),
+      ),
+    )
     .orderBy(
       asc(castInt(chapterSchema.page)),
+      ...(chapterView.byNumber ? [asc(chapterNumberSql)] : []),
       asc(castInt(chapterSchema.position)),
       asc(chapterSchema.id),
     )
     .limit(1)
     .get();
+};
+
+/** The chapters after one, in reading order (downloads ahead of the reader). */
+export const getChaptersAfter = async (
+  chapter: ChapterInfo,
+  limit: number,
+  view?: ChapterView | string[],
+): Promise<ChapterInfo[]> => {
+  const chapterView = { ...toChapterView(view), current: chapter };
+  const page = chapter.page ?? '1';
+  return dbManager
+    .select()
+    .from(chapterSchema)
+    .where(
+      and(
+        eq(chapterSchema.novelId, chapter.novelId),
+        or(
+          and(
+            eq(chapterSchema.page, castInt(page)),
+            besideChapter('next', chapter.position ?? 0, chapterView),
+          ),
+          gt(chapterSchema.page, castInt(page)),
+        ),
+        viewToSQL(chapterView),
+        notCopyOfCurrent(chapterView),
+      ),
+    )
+    .orderBy(
+      asc(castInt(chapterSchema.page)),
+      ...(chapterView.byNumber ? [asc(chapterNumberSql)] : []),
+      asc(castInt(chapterSchema.position)),
+      asc(chapterSchema.id),
+    )
+    .limit(limit)
+    .all();
 };
 
 const getReadDownloadedChapters = async () =>
@@ -1165,7 +1254,7 @@ export const getUpdatedOverviewFromDb = async () =>
     })
     .from(chapterSchema)
     .innerJoin(novelSchema, eq(chapterSchema.novelId, novelSchema.id))
-    .where(isNotNull(chapterSchema.updatedTime))
+    .where(and(isNotNull(chapterSchema.updatedTime), visibleChapter))
     .groupBy(novelSchema.id, sql`update_date`)
     .orderBy(desc(sql`update_date`), novelSchema.id)
     .all();
@@ -1192,7 +1281,7 @@ export const getDetailedUpdatesQuery = (
         eq(novelSchema.id, novelId),
         onlyDownloadableChapters
           ? eq(chapterSchema.isDownloaded, true)
-          : isNotNull(chapterSchema.updatedTime),
+          : and(isNotNull(chapterSchema.updatedTime), visibleChapter),
         updateDate ? eq(localUpdateDate, updateDate) : undefined,
       ),
     )
@@ -1220,6 +1309,7 @@ export const getGroupedUpdateChaptersQuery = (
       .where(
         and(
           isNotNull(chapterSchema.updatedTime),
+          visibleChapter,
           sql`${chapterSchema.novelId} = json_extract(requested.value, '$[0]')
         AND ${updateDate} IS json_extract(requested.value, '$[1]')`,
         ),

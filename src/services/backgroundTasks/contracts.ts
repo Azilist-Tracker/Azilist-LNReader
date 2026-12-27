@@ -61,6 +61,13 @@ export type MigrateNovelData = {
   options?: MigrationNovelOptions;
 };
 
+export type LinkAzitData = {
+  /** Only the novels linked to AniList ("Migrate from AniList"). */
+  fromAniList: boolean;
+  /** Unlink AniList, in the app only, from the novels that got linked. */
+  unlinkAniList: boolean;
+};
+
 export type EpubImportFile = {
   filename: string;
   uri: string;
@@ -105,6 +112,7 @@ export type BackgroundTask =
     }
   | { name: 'LOCAL_RESTORE'; data: { sourceUri: string } }
   | { name: 'MIGRATE_NOVEL'; data: MigrateNovelData }
+  | { name: 'LINK_AZIT'; data: LinkAzitData }
   | DownloadChapterTask;
 
 export type DownloadChapterTask = {

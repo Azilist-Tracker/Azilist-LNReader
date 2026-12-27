@@ -45,6 +45,7 @@ import {
   markAllChaptersUnread,
 } from '@database/queries/ChapterQueries';
 import { removeNovelsFromLibrary } from '@database/queries/NovelQueries';
+import { afterNovelsMarkedRead } from '@services/readChapters';
 import { setNovelsPinnedInCategory } from '@database/queries/CategoryQueries';
 import SetCategoryModal from '@screens/novel/components/SetCategoriesModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -455,6 +456,7 @@ const LibraryScreen = ({ navigation }: LibraryScreenProps) => {
 
   const markAllRead = useCallback(async () => {
     await markAllChaptersRead(selectedNovelIds);
+    void afterNovelsMarkedRead(selectedNovelIds);
     setSelectedNovelIds([]);
     refetchLibrary();
   }, [selectedNovelIds, refetchLibrary]);

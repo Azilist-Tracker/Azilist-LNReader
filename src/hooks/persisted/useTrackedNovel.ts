@@ -1,22 +1,26 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useMMKVString } from 'react-native-mmkv';
-import { SearchResult, TrackerName, UserListEntry } from '@services/Trackers';
-import { TrackerMetadata, getAllTrackerNames, getTracker } from './useTracker';
-import { getErrorMessage } from '@utils/error';
-import { getMMKVObject, setMMKVObject, MMKVStorage } from '@utils/mmkv/mmkv';
-import { showToast } from '@utils/showToast';
+import type {
+  SearchResult,
+  TrackerName,
+  UserListEntry,
+} from '@services/Trackers';
+import {
+  getLinks,
+  TRACKED_NOVEL_PREFIX,
+  type TrackLink as TrackedNovel,
+} from '@services/Trackers/trackLinks';
+import {
+  editEntry,
+  linkNovel,
+  trackChapterRead,
+  unlinkNovel,
+} from '@services/Trackers/trackSync';
+import type { TrackerMetadata } from './useTracker';
+import { getMMKVObject, MMKVStorage } from '@utils/mmkv/mmkv';
 
-export const TRACKED_NOVEL_PREFIX = 'TRACKED_NOVEL_PREFIX';
+export { TRACKED_NOVEL_PREFIX };
 const TRACKED_NOVEL_MIGRATION = 'TRACKED_NOVEL_MIGRATION_V1';
-
-type TrackedNovel = SearchResult & UserListEntry;
-
-const getTrackerStorageKey = (
-  novelId: number | 'NO_ID',
-  trackerName: TrackerName,
-) => {
-  return `${TRACKED_NOVEL_PREFIX}_${novelId}_${trackerName}`;
-};
 
 const getOldStorageKey = (novelId: number | 'NO_ID') => {
   return `${TRACKED_NOVEL_PREFIX}_${novelId}`;
@@ -52,15 +56,8 @@ export const useTrackedNovel = (novelId: number | 'NO_ID') => {
     }
 
     const loadedNovels: Partial<Record<TrackerName, TrackedNovel>> = {};
-    // Every tracker, Azit included (a fixed list here forgot it: its links never loaded back).
-    const trackerNames: TrackerName[] = getAllTrackerNames();
-
-    trackerNames.forEach(trackerName => {
-      const key = getTrackerStorageKey(novelId, trackerName);
-      const data = getMMKVObject<TrackedNovel>(key);
-      if (data) {
-        loadedNovels[trackerName] = data;
-      }
+    getLinks({ novelId }).forEach(({ trackerName, link }) => {
+      loadedNovels[trackerName] = link;
     });
 
     // oxlint-disable-next-line react/set-state-in-effect
@@ -105,146 +102,42 @@ export const useTrackedNovel = (novelId: number | 'NO_ID') => {
     return Object.keys(trackedNovels) as TrackerName[];
   }, [trackedNovels]);
 
+  // The links are read from storage: the listener above shows what these change.
+
   const trackNovel = useCallback(
-    (tracker: TrackerMetadata, novel: SearchResult) => {
-      if (novelId === 'NO_ID') {
-        return Promise.resolve();
-      }
-
-      return getTracker(tracker.name)
-        .getUserListEntry(novel.id, tracker.auth)
-        .then((data: UserListEntry) => {
-          const trackedNovel = {
-            ...novel,
-            ...data,
-          };
-
-          const key = getTrackerStorageKey(novelId, tracker.name);
-          setMMKVObject(key, trackedNovel);
-
-          setTrackedNovels(prev => ({
-            ...prev,
-            [tracker.name]: trackedNovel,
-          }));
-
-          return trackedNovel;
-        });
-    },
+    (tracker: TrackerMetadata, novel: SearchResult) =>
+      novelId === 'NO_ID'
+        ? Promise.resolve()
+        : linkNovel(novelId, tracker.name, novel),
     [novelId],
   );
 
   const untrackNovel = useCallback(
-    (trackerName: TrackerName) => {
-      if (novelId === 'NO_ID') {
-        return;
-      }
-
-      const key = getTrackerStorageKey(novelId, trackerName);
-      MMKVStorage.remove(key);
-
-      setTrackedNovels(prev => {
-        const newTracked = { ...prev };
-        delete newTracked[trackerName];
-        return newTracked;
-      });
-    },
+    (trackerName: TrackerName, fromTracker = false) =>
+      novelId === 'NO_ID'
+        ? Promise.resolve()
+        : unlinkNovel(novelId, trackerName, fromTracker),
     [novelId],
   );
 
   const updateTrackedNovel = useCallback(
-    (tracker: TrackerMetadata, data: Partial<UserListEntry>) => {
-      if (novelId === 'NO_ID') {
-        return Promise.resolve();
-      }
-
-      const currentTrackedNovel = trackedNovels[tracker.name];
-      if (!currentTrackedNovel) {
-        return Promise.resolve();
-      }
-
-      return getTracker(tracker.name)
-        .updateUserListEntry(currentTrackedNovel.id, data, tracker.auth)
-        .then((res: UserListEntry) => {
-          const updatedNovel = {
-            ...currentTrackedNovel,
-            // What the tracker answered, whole (a title and cover it gives replace the linked ones: Azit).
-            ...res,
-          };
-
-          const key = getTrackerStorageKey(novelId, tracker.name);
-          setMMKVObject(key, updatedNovel);
-
-          setTrackedNovels(prev => ({
-            ...prev,
-            [tracker.name]: updatedNovel,
-          }));
-
-          return updatedNovel;
-        });
-    },
-    [novelId, trackedNovels],
+    (tracker: TrackerMetadata, data: Partial<UserListEntry>) =>
+      novelId === 'NO_ID'
+        ? Promise.resolve()
+        : editEntry(novelId, tracker.name, data),
+    [novelId],
   );
 
   /**
-   * Updates tracking information across all authenticated trackers
-   * that are currently tracking this novel.
-   * Updates are performed in parallel for better performance.
+   * A chapter was read: every tracker the novel is linked to follows (a novel
+   * Azit already has links itself first).
    */
   const updateAllTrackedNovels = useCallback(
-    async (data: Partial<UserListEntry>) => {
-      if (novelId === 'NO_ID') {
-        return;
-      }
-
-      const trackersToUpdate = Object.keys(trackedNovels) as TrackerName[];
-
-      if (trackersToUpdate.length === 0) {
-        return;
-      }
-
-      const authenticatedTrackers =
-        getMMKVObject<Partial<Record<TrackerName, any>>>('TRACKERS');
-
-      const updatePromises = trackersToUpdate
-        .filter(trackerName => authenticatedTrackers?.[trackerName])
-        .map(async trackerName => {
-          const currentTrackedNovel = trackedNovels[trackerName];
-          const tracker = authenticatedTrackers![trackerName];
-
-          if (!currentTrackedNovel || !tracker) {
-            return;
-          }
-
-          try {
-            const res = await getTracker(trackerName).updateUserListEntry(
-              currentTrackedNovel.id,
-              data,
-              tracker.auth,
-            );
-
-            const updatedNovel = {
-              ...currentTrackedNovel,
-              // What the tracker answered, whole (a title and cover it gives replace the linked ones: Azit).
-              ...res,
-            };
-
-            const key = getTrackerStorageKey(novelId, trackerName);
-            setMMKVObject(key, updatedNovel);
-
-            setTrackedNovels(prev => ({
-              ...prev,
-              [trackerName]: updatedNovel,
-            }));
-          } catch (error) {
-            showToast(
-              `Failed to update ${trackerName}: ${getErrorMessage(error)}`,
-            );
-          }
-        });
-
-      await Promise.all(updatePromises);
-    },
-    [novelId, trackedNovels],
+    ({ progress }: { progress: number }) =>
+      novelId === 'NO_ID'
+        ? Promise.resolve()
+        : trackChapterRead(novelId, progress),
+    [novelId],
   );
 
   const trackedNovel = useMemo(() => {
@@ -262,7 +155,7 @@ export const useTrackedNovel = (novelId: number | 'NO_ID') => {
   const untrackNovelCompat = useCallback(() => {
     const firstTracker = Object.keys(trackedNovels)[0] as TrackerName;
     if (firstTracker) {
-      untrackNovel(firstTracker);
+      void untrackNovel(firstTracker);
     }
   }, [trackedNovels, untrackNovel]);
 
@@ -277,7 +170,7 @@ export const useTrackedNovel = (novelId: number | 'NO_ID') => {
       isTrackedOn: () => false,
       getTrackedOn: () => [],
       trackNovelOn: () => Promise.resolve(),
-      untrackNovelFrom: () => {},
+      untrackNovelFrom: () => Promise.resolve(),
       updateAllTrackedNovels: () => Promise.resolve(),
     };
   }

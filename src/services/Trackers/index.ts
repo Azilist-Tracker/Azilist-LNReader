@@ -48,6 +48,38 @@ export type UserListEntry = {
   progress: number;
   /** The user's current score */
   score: number;
+  /** The dates of the entry, `YYYY-MM-DD` (trackers that have them) */
+  startedOn?: string | null;
+  finishedOn?: string | null;
+  /** Volumes read (trackers that have them) */
+  volume?: number;
+  /** The entry's number of chapters in all */
+  totalChapters?: number;
+};
+
+/** A title the user is reading on a tracker. */
+export type ReadingEntry = {
+  id: number | string;
+  title: string;
+  coverImage: string;
+  progress: number;
+};
+
+/** What an update is about, for the trackers that can use it. */
+export type UpdateContext = {
+  title: string;
+  /** A chapter was read: the progress never goes back. */
+  onlyForward?: boolean;
+  /** The page of the chapter read, of its novel, and the name of their site. */
+  chapterUrl?: string;
+  novelUrl?: string;
+  siteName?: string;
+};
+
+export type TrackerUpdate = {
+  id: number | string;
+  payload: Partial<UserListEntry>;
+  context: UpdateContext;
 };
 
 export type Tracker<AuthMeta = any> = {
@@ -106,5 +138,35 @@ export type Tracker<AuthMeta = any> = {
     id: number | string,
     payload: Partial<UserListEntry>,
     authentication: AuthenticationResult<AuthMeta>,
+    context?: UpdateContext,
   ) => Promise<UserListEntry>;
+
+  /** Links a title the user picked, adding it to their list when it is not. */
+  linkEntry?: (
+    id: number | string,
+    authentication: AuthenticationResult<AuthMeta>,
+  ) => Promise<UserListEntry>;
+
+  /** Several updates in one request, each answered on its own. */
+  updateMany?: (
+    updates: TrackerUpdate[],
+    authentication: AuthenticationResult<AuthMeta>,
+  ) => Promise<(UserListEntry | Error)[]>;
+
+  /** Removes the entry from the user's list on the tracker. */
+  removeEntry?: (
+    id: number | string,
+    authentication: AuthenticationResult<AuthMeta>,
+  ) => Promise<void>;
+
+  /** The novels the user is reading there. */
+  getReadingList?: (
+    authentication: AuthenticationResult<AuthMeta>,
+  ) => Promise<ReadingEntry[]>;
+
+  /** The entry's page on the tracker's site. */
+  getEntryUrl?: (
+    id: number | string,
+    authentication: AuthenticationResult<AuthMeta>,
+  ) => string;
 };

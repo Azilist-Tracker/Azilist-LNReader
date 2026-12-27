@@ -1,4 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
   StyleSheet,
@@ -16,33 +23,10 @@ import { SearchResult } from '@services/Trackers';
 import { TrackSearchDialogProps } from './types';
 import { showToast } from '@utils/showToast';
 import { getErrorMessage } from '@utils/error';
-import {
-  getAzitNovelContext,
-  setAzitNovelContext,
-} from '@services/Trackers/azit';
-import AzitCreateDialog from './AzitCreateDialog';
-import { getNovelChapters } from '@database/queries/ChapterQueries';
-import { NovelInfo } from '@database/types';
-/** Loaded on first use: the plugin manager brings its encryption library with it, which the dialog only needs
- * when Azit creates a title (and which the component tests do not load). */
-const getPlugin = (pluginId: string) =>
-  (
-    require('@plugins/pluginManager') as typeof import('@plugins/pluginManager')
-  ).getPlugin(pluginId);
+import { AZIT_CREATE_PREFIX, type AzitAuth } from '@services/Trackers/azit';
 
-/** The novel's page on its site (Azit keeps it as the title's shortcut). */
-const novelPageUrl = (novel: NovelInfo): string | null => {
-  try {
-    const plugin = getPlugin(novel.pluginId);
-    return plugin?.resolveUrl
-      ? plugin.resolveUrl(novel.path, true)
-      : plugin?.site
-      ? new URL(novel.path, plugin.site).toString()
-      : null;
-  } catch {
-    return null;
-  }
-};
+/** Loaded on first use: only Azit has it. */
+const AzitCreateDialog = lazy(() => import('./AzitCreateDialog'));
 
 const TrackSearchDialog: React.FC<TrackSearchDialogProps> = ({
   tracker,
@@ -57,6 +41,7 @@ const TrackSearchDialog: React.FC<TrackSearchDialogProps> = ({
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [searchTextOverride, setSearchTextOverride] = useState<string>();
   const [selectedNovel, setSelectedNovel] = useState<SearchResult>();
+  const [creatingTitle, setCreatingTitle] = useState<string>();
   const latestRequestId = useRef(0);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchText = searchTextOverride ?? novelName;
@@ -74,19 +59,6 @@ const TrackSearchDialog: React.FC<TrackSearchDialogProps> = ({
 
       setLoading(true);
       try {
-        if (tracker.name === 'Azit' && novel) {
-          setAzitNovelContext({
-            title: novel.name,
-            cover: novel.cover,
-            summary: novel.summary,
-            author: novel.author,
-            artist: novel.artist,
-            genres: novel.genres,
-            status: novel.status ? String(novel.status) : null,
-            source: getPlugin(novel.pluginId)?.name ?? novel.pluginId,
-            url: novelPageUrl(novel),
-          });
-        }
         const trackerObj = getTracker(tracker.name);
         const results = await trackerObj.handleSearch(
           normalizedQuery,
@@ -183,44 +155,19 @@ const TrackSearchDialog: React.FC<TrackSearchDialogProps> = ({
     latestRequestId.current += 1;
     setSearchTextOverride(undefined);
     setSelectedNovel(undefined);
+    setCreatingTitle(undefined);
     onDismiss();
   }, [cancelScheduledSearch, onDismiss]);
 
-  const [creating, setCreating] = useState<SearchResult>();
-  const handleSelectNovel = useCallback(
-    (item: SearchResult) => {
-      // Azit's "+ Create … in Azit": the creation form first, like Komikku's.
-      if (tracker.name === 'Azit' && String(item.id).startsWith('create:')) {
-        if (novel) {
-          getNovelChapters(novel.id)
-            .then(chapters => {
-              const read = chapters.filter(chapter => chapter.unread === false);
-              const finished = /complete/i.test(String(novel.status ?? ''));
-              const allRead =
-                chapters.length > 0 && read.length === chapters.length;
-              setAzitNovelContext({
-                ...(getAzitNovelContext() ?? { title: novelName }),
-                chaptersRead:
-                  allRead && finished ? chapters.length : read.length,
-                entryStatus:
-                  allRead && finished
-                    ? 'completed'
-                    : read.length
-                    ? 'current'
-                    : 'planning',
-              });
-            })
-            .catch(() => undefined)
-            .finally(() => setCreating(item));
-        } else {
-          setCreating(item);
-        }
-        return;
-      }
-      setSelectedNovel(item);
-    },
-    [tracker.name, novel, novelName],
-  );
+  const handleSelectNovel = useCallback((item: SearchResult) => {
+    const id = String(item.id);
+    if (id.startsWith(AZIT_CREATE_PREFIX)) {
+      // Nothing is made before the form it opens is sent.
+      setCreatingTitle(id.slice(AZIT_CREATE_PREFIX.length));
+      return;
+    }
+    setSelectedNovel(item);
+  }, []);
 
   const handleRemoveSelection = useCallback(() => {
     setSelectedNovel(undefined);
@@ -231,7 +178,10 @@ const TrackSearchDialog: React.FC<TrackSearchDialogProps> = ({
       // A failure used to be silent (nothing happened): say why.
       Promise.resolve(onTrackNovel(tracker, selectedNovel)).catch(error =>
         showToast(
-          `Could not link to ${tracker.name}: ${getErrorMessage(error)}`,
+          getString('trackingScreen.linkFailed', {
+            name: tracker.name,
+            error: getErrorMessage(error),
+          }),
         ),
       );
     }
@@ -343,23 +293,16 @@ const TrackSearchDialog: React.FC<TrackSearchDialogProps> = ({
         />
         <Dialog.Action title="OK" onPress={handleConfirm} />
       </Dialog.Actions>
-      {creating ? (
-        <AzitCreateDialog
-          context={getAzitNovelContext() ?? { title: novelName }}
-          onDismiss={() => setCreating(undefined)}
-          onCreate={form => {
-            setAzitNovelContext({
-              ...(getAzitNovelContext() ?? { title: novelName }),
-              ...form,
-            });
-            const item = creating;
-            setCreating(undefined);
-            Promise.resolve(onTrackNovel(tracker, item)).catch(error =>
-              showToast(`Could not create in Azit: ${getErrorMessage(error)}`),
-            );
-            handleDismiss();
-          }}
-        />
+      {creatingTitle !== undefined && novel ? (
+        <Suspense fallback={null}>
+          <AzitCreateDialog
+            auth={tracker.auth as AzitAuth}
+            novel={novel}
+            title={creatingTitle}
+            onDismiss={() => setCreatingTitle(undefined)}
+            onLinked={handleDismiss}
+          />
+        </Suspense>
       ) : null}
     </Dialog.Root>
   );

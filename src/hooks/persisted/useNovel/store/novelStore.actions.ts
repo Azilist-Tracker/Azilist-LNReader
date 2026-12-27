@@ -1,6 +1,6 @@
 import { ChapterFilterKey, ChapterOrderKey } from '@database/constants';
 import { getString } from '@i18n/translations';
-import { NovelSettings } from '../types';
+import { NovelSettings, getChapterView, getDuplicateRule } from '../types';
 import {
   BootstrapFailureResult,
   BootstrapSuccessResult,
@@ -108,7 +108,7 @@ export const createNovelStoreActions = ({
           pageIndex: state.pageIndex,
           settingsSort: getSettingsSort(state.novelSettings),
           settingsFilter: getSettingsFilter(state.novelSettings),
-          excludedScanlators: state.novelSettings.excludedScanlators,
+          excludedScanlators: getChapterView(state.novelSettings),
           lastRead: state.lastRead,
         });
 
@@ -157,7 +157,7 @@ export const createNovelStoreActions = ({
         pageIndex: state.pageIndex,
         settingsSort: getSettingsSort(state.novelSettings),
         settingsFilter: getSettingsFilter(state.novelSettings),
-        excludedScanlators: state.novelSettings.excludedScanlators,
+        excludedScanlators: getChapterView(state.novelSettings),
         lastRead: state.lastRead,
       });
 
@@ -210,7 +210,7 @@ export const createNovelStoreActions = ({
           pageIndex,
           settingsSort: getSettingsSort(state.novelSettings),
           settingsFilter: getSettingsFilter(state.novelSettings),
-          excludedScanlators: state.novelSettings.excludedScanlators,
+          excludedScanlators: getChapterView(state.novelSettings),
         });
 
         if (requestId !== deps.chapterRequestCoordinator.current()) {
@@ -242,7 +242,7 @@ export const createNovelStoreActions = ({
           pageIndex: state.pageIndex,
           settingsSort: getSettingsSort(state.novelSettings),
           settingsFilter: getSettingsFilter(state.novelSettings),
-          excludedScanlators: state.novelSettings.excludedScanlators,
+          excludedScanlators: getChapterView(state.novelSettings),
           lastRead: state.lastRead,
         });
 
@@ -298,12 +298,32 @@ export const createNovelStoreActions = ({
       await get().actions.getChapters();
     },
     setNovelSettings: settings => {
+      const previous = get().novelSettings;
       set({ novelSettings: settings });
       deps.persistNovelSettings?.(settings);
 
       const state = get();
-      if (state.novel && state.pages.length > 0) {
-        void state.actions.getChapters();
+      const { novel } = state;
+      if (!novel) {
+        return;
+      }
+      const reload = () => {
+        if (get().pages.length > 0) {
+          void get().actions.getChapters();
+        }
+      };
+      const rule = getDuplicateRule(settings);
+      const pending =
+        JSON.stringify(rule) !== JSON.stringify(getDuplicateRule(previous))
+          ? deps.setDuplicateRule?.(novel.id, rule)
+          : settings.sort !== previous.sort &&
+              settings.sort?.startsWith('number')
+            ? deps.ensureRecognizedNumbers?.(novel.id)
+            : undefined;
+      if (pending) {
+        pending.then(reload, reload);
+      } else {
+        reload();
       }
     },
     setLastRead: chapter => {

@@ -23,7 +23,7 @@ const SetTrackStatusDialogContent: React.FC<
 
   return (
     <Dialog.Root visible onDismiss={onDismiss}>
-      <Dialog.Title>Status</Dialog.Title>
+      <Dialog.Title>{getString('trackingScreen.edit.status')}</Dialog.Title>
       <Dialog.List>
         {(Object.entries(STATUS_LABELS) as [UserListStatus, string][]).map(
           ([key, label]) => (

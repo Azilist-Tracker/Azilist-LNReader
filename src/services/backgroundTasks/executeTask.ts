@@ -17,6 +17,12 @@ import type {
   TaskProgressUpdater,
 } from './contracts';
 
+// Loaded when needed: they bring the trackers with them.
+const loadCarryOver = () =>
+  require('../migrate/carryOver') as typeof import('../migrate/carryOver');
+const loadLinkLibrary = () =>
+  require('../Trackers/linkLibrary') as typeof import('../Trackers/linkLibrary');
+
 export const executeBackgroundTask = async (
   task: BackgroundTask,
   updateProgress: TaskProgressUpdater,
@@ -63,7 +69,10 @@ export const executeBackgroundTask = async (
     case 'LOCAL_RESTORE':
       return restoreBackup(task.data, updateProgress);
     case 'MIGRATE_NOVEL':
-      return migrateNovel(task.data, updateProgress, enqueue);
+      await migrateNovel(task.data, updateProgress, enqueue);
+      return loadCarryOver().carryOverNovel(task.data);
+    case 'LINK_AZIT':
+      return loadLinkLibrary().linkLibraryToAzit(task.data, updateProgress);
     case 'DOWNLOAD_CHAPTER':
       return downloadChapters(task.data, updateProgress, context);
   }

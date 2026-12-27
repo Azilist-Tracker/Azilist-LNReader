@@ -74,6 +74,12 @@ const makeChapter = (
   progress: 0,
   position: id - 1,
   timeSpent: 0,
+  recognizedNumber: null,
+  hidden: false,
+  duplicate: false,
+  editionVolume: null,
+  editionStart: null,
+  editionEnd: null,
   ...overrides,
   scanlator: overrides.scanlator ?? null,
 });

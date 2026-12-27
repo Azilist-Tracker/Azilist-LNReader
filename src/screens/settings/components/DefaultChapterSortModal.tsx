@@ -30,7 +30,13 @@ const DefaultChapterSortModal = ({
         <SortItem
           label={getString('generalSettingsScreen.bySource')}
           theme={theme}
-          status={defaultChapterSort === 'positionAsc' ? 'asc' : 'desc'}
+          status={
+            defaultChapterSort === 'positionAsc'
+              ? 'asc'
+              : defaultChapterSort === 'positionDesc'
+                ? 'desc'
+                : undefined
+          }
           onPress={() =>
             defaultChapterSort === 'positionAsc'
               ? setAppSettings({
@@ -39,6 +45,23 @@ const DefaultChapterSortModal = ({
               : setAppSettings({
                   defaultChapterSort: 'positionAsc',
                 })
+          }
+        />
+        <SortItem
+          label={getString('generalSettingsScreen.byChapterNumber')}
+          theme={theme}
+          status={
+            defaultChapterSort === 'numberAsc'
+              ? 'asc'
+              : defaultChapterSort === 'numberDesc'
+                ? 'desc'
+                : undefined
+          }
+          onPress={() =>
+            setAppSettings({
+              defaultChapterSort:
+                defaultChapterSort === 'numberAsc' ? 'numberDesc' : 'numberAsc',
+            })
           }
         />
       </Dialog.List>

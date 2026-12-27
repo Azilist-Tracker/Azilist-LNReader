@@ -38,6 +38,11 @@ export const getChapterDownloadCooldownMs = (): number => {
     ? ms
     : DEFAULT_CHAPTER_DOWNLOAD_COOLDOWN_MS;
 };
+
+/** The settings outside of a component; everything can be missing. */
+export const getMMKVAppSettings = (): Partial<AppSettings> =>
+  getMMKVObject<AppSettings>(APP_SETTINGS) ?? {};
+
 export const APP_LOCK_ON_LAUNCH_ONLY = -1;
 
 /**
@@ -117,6 +122,19 @@ export interface AppSettings {
 
   /** Cooldown between sequential chapter downloads in milliseconds. */
   chapterDownloadCooldownMs?: number;
+  /**
+   * After reading a chapter, which download is deleted: 0 that chapter, 1 the
+   * one before it, and so on. -1 (or absent) deletes none.
+   */
+  deleteAfterReadSlots?: number;
+  /** Delete the downloads of chapters marked read by hand. */
+  deleteAfterMarkedRead?: boolean;
+  /** Also of those a tracker sync marks read. */
+  deleteAfterAutoMarkedRead?: boolean;
+  /** Bookmarked chapters are deleted like the others. */
+  deleteBookmarked?: boolean;
+  /** Chapters kept downloaded ahead of the one being read; 0 is off. */
+  downloadAhead?: number;
 
   /**
    * Novel settings

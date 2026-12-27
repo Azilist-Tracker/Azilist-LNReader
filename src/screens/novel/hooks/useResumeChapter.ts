@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ChapterInfo } from '@database/types';
+import { ChapterInfo, ChapterView } from '@database/types';
+import { withCurrentChapter } from '@hooks/persisted/useNovel/types';
 import { getChapter, getNextChapter } from '@database/queries/ChapterQueries';
 
 /**
@@ -11,6 +12,7 @@ import { getChapter, getNextChapter } from '@database/queries/ChapterQueries';
 export const useResumeChapter = (
   lastRead: ChapterInfo | undefined,
   chapters: ChapterInfo[],
+  view?: ChapterView | string[],
 ): ChapterInfo | undefined => {
   const [resume, setResume] = useState<ChapterInfo | undefined>(lastRead);
 
@@ -28,6 +30,7 @@ export const useResumeChapter = (
         current.novelId,
         current.position ?? 0,
         current.page ?? '1',
+        withCurrentChapter(view, current),
       )) as ChapterInfo | undefined;
       return next ?? current;
     };
@@ -41,7 +44,7 @@ export const useResumeChapter = (
     return () => {
       cancelled = true;
     };
-  }, [lastRead, chapters]);
+  }, [lastRead, chapters, view]);
 
   return resume;
 };

@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { AppState } from 'react-native';
 
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -36,6 +37,8 @@ import { RootStackParamList } from './types';
 import { useMMKVBoolean } from 'react-native-mmkv';
 import OnboardingScreen from '@screens/onboarding/OnboardingScreen';
 import { backgroundTasks } from '@services/backgroundTasks';
+import { deletePendingChapters } from '@services/readChapters';
+import { flushAllWaiting } from '@services/Trackers/trackSync';
 import ReaderStack from './ReaderStack';
 import ShareIntentHandler, {
   flushPendingShare,
@@ -86,6 +89,25 @@ const MainNavigator = () => {
       refreshPlugins();
     }
   }, [isOnboarded, refreshPlugins, updateLibraryOnLaunch]);
+
+  // Chapters read while a tracker was away go out when the app starts or comes
+  // back; so do the deletions a closed reader left behind.
+  useEffect(() => {
+    if (!isOnboarded) {
+      return undefined;
+    }
+    const catchUp = () => {
+      void flushAllWaiting();
+    };
+    catchUp();
+    void deletePendingChapters();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') {
+        catchUp();
+      }
+    });
+    return () => subscription.remove();
+  }, [isOnboarded]);
 
   // Enable React Navigation DevTools in development
   useReactNavigationDevTools({ ref: navigationRef });

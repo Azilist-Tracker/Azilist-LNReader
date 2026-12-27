@@ -6,6 +6,7 @@ import {
   getCachedNovels,
 } from '@database/queries/NovelQueries';
 import { TRACKED_NOVEL_PREFIX } from './useTrackedNovel';
+import { getLinks, removeLink } from '@services/Trackers/trackLinks';
 import {
   LAST_READ_PREFIX,
   NOVEL_PAGE_INDEX_PREFIX,
@@ -46,6 +47,9 @@ export const deleteCachedNovels = async () => {
 
   for (const novel of cachedNovels) {
     MMKVStorage.remove(`${TRACKED_NOVEL_PREFIX}_${novel.id}`);
+    getLinks({ novelId: novel.id }).forEach(({ trackerName }) =>
+      removeLink(novel.id, trackerName),
+    );
     clearNovelPersistence({
       pluginId: novel.pluginId,
       novelPath: novel.path,

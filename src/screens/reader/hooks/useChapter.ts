@@ -7,7 +7,11 @@ import {
   insertChapters,
 } from '@database/queries/ChapterQueries';
 import { insertHistory } from '@database/queries/HistoryQueries';
-import { ChapterInfo, NovelInfo } from '@database/types';
+import { ChapterInfo, ChapterView, NovelInfo } from '@database/types';
+import {
+  getChapterView,
+  withCurrentChapter,
+} from '@hooks/persisted/useNovel/types';
 import {
   useAppSettings,
   useChapterGeneralSettings,
@@ -26,9 +30,9 @@ import {
   useState,
 } from 'react';
 import { sanitizeChapterText } from '../utils/sanitizeChapterText';
-import { autoLinkAzit, isLinkedToAzit } from '@services/Trackers/azitSync';
+import { getReadChapterNumber } from '../utils/getReadChapterNumber';
+import { noteReadingPage } from '@services/Trackers/trackLinks';
 import { markChapterRequest } from '../utils/readerShell';
-import { parseChapterNumber } from '@utils/parseChapterNumber';
 import WebView from 'react-native-webview';
 import { useFullscreenMode } from '@hooks';
 import { Dimensions } from 'react-native';
@@ -48,6 +52,9 @@ type AdjacentChapters = [
   nextChapter: ChapterInfo | undefined,
   prevChapter: ChapterInfo | undefined,
 ];
+
+const loadReadChapters = () =>
+  require('@services/readChapters') as typeof import('@services/readChapters');
 
 /** Stable identity so resetting the adjacent chapters never renders twice. */
 const NO_ADJACENT_CHAPTERS: AdjacentChapters = [undefined, undefined];
@@ -97,10 +104,15 @@ export default function useChapter(
     invertVolumeButtons,
   } = useChapterGeneralSettings();
   const { incognitoMode } = useLibrarySettings();
-  const { timeTrackingEnabled, inactivityTimeoutMs } = useAppSettings();
+  const {
+    timeTrackingEnabled,
+    inactivityTimeoutMs,
+    deleteAfterReadSlots = -1,
+    downloadAhead = 0,
+  } = useAppSettings();
   const [error, setError] = useState<string>();
   const { tracker } = useTracker();
-  const { trackedNovel, updateAllTrackedNovels } = useTrackedNovel(novel.id);
+  const { updateAllTrackedNovels } = useTrackedNovel(novel.id);
   // False while a linked novel covers the reader.
   const isFocused = useIsFocused();
 
@@ -121,7 +133,7 @@ export default function useChapter(
    */
   const chapterRef = useRef(chapter);
   const adjacentChapterRef = useRef<AdjacentChapters>(NO_ADJACENT_CHAPTERS);
-  const excludedScanlatorsRef = useRef(novelSettings?.excludedScanlators);
+  const chapterViewRef = useRef(getChapterView(novelSettings));
   const hiddenRef = useRef(hidden);
   const { setImmersiveMode, showStatusAndNavBar } =
     useFullscreenMode(hiddenRef);
@@ -145,8 +157,8 @@ export default function useChapter(
   }, [nextChapter, prevChapter]);
 
   useEffect(() => {
-    excludedScanlatorsRef.current = novelSettings?.excludedScanlators;
-  }, [novelSettings?.excludedScanlators]);
+    chapterViewRef.current = getChapterView(novelSettings);
+  }, [novelSettings]);
 
   useEffect(() => {
     hiddenRef.current = hidden;
@@ -291,7 +303,7 @@ export default function useChapter(
       chap: ChapterInfo,
       page: string,
       direction: 'NEXT' | 'PREV',
-      excludedScanlators: string[],
+      view: ChapterView | string[],
     ) => {
       const count = await getChapterCount(chap.novelId, page);
       if (count === 0) {
@@ -306,7 +318,7 @@ export default function useChapter(
         chap.novelId,
         chap.position!,
         chap.page ?? '',
-        excludedScanlators,
+        withCurrentChapter(view, chap),
       );
     },
     [novel.path, novel.pluginId],
@@ -314,7 +326,7 @@ export default function useChapter(
 
   /** Pulls in the next source page when `chap` is the last of its page. */
   const loadNextPageChapter = useCallback(
-    (chap: ChapterInfo, excludedScanlators: string[]) => {
+    (chap: ChapterInfo, view: ChapterView | string[]) => {
       const totalPages = novel.totalPages ?? 0;
       const currentPage = Number(chap.page);
       if (totalPages > 0 && currentPage < totalPages) {
@@ -322,7 +334,7 @@ export default function useChapter(
           chap,
           String(currentPage + 1),
           'NEXT',
-          excludedScanlators,
+          view,
         );
       }
       return Promise.resolve(undefined);
@@ -337,7 +349,7 @@ export default function useChapter(
    */
   const resolveAdjacentChapters = useCallback(
     async (chap: ChapterInfo) => {
-      const excludedScanlators = excludedScanlatorsRef.current || [];
+      const view = chapterViewRef.current || [];
       const loadId = loadIdRef.current;
       const requestId = ++adjacentRequestIdRef.current;
       const isStale = () =>
@@ -355,13 +367,13 @@ export default function useChapter(
             chap.novelId,
             chap.position!,
             chap.page ?? '',
-            excludedScanlators,
+            withCurrentChapter(view, chap),
           ),
           getPrevChapter(
             chap.novelId,
             chap.position!,
             chap.page ?? '',
-            excludedScanlators,
+            withCurrentChapter(view, chap),
           ),
         ]);
         if (isStale()) {
@@ -377,7 +389,7 @@ export default function useChapter(
 
         // Pull in the adjacent source pages if we are at a page boundary.
         if (!nextChap) {
-          nextChap = await loadNextPageChapter(chap, excludedScanlators).catch(
+          nextChap = await loadNextPageChapter(chap, view).catch(
             () => undefined,
           );
           if (isStale()) {
@@ -393,7 +405,7 @@ export default function useChapter(
             chap,
             String(currentPage - 1),
             'PREV',
-            excludedScanlators,
+            view,
           ).catch(() => undefined);
           if (isStale()) {
             return;
@@ -538,18 +550,38 @@ export default function useChapter(
   }, [autoScroll, autoScrollInterval, autoScrollOffset, isFocused, webViewRef]);
 
   const updateTracker = useCallback(
-    (chapterName: string) => {
-      const chapterNumber = parseChapterNumber(novel.name, chapterName);
-      if (tracker && trackedNovel && chapterNumber > trackedNovel.progress) {
-        updateAllTrackedNovels({ progress: chapterNumber });
-      }
-      // Azit: a novel already in your Azit links itself the first time you read it.
-      if (!isLinkedToAzit(novel.id)) {
-        autoLinkAzit(novel, chapterNumber).catch(() => undefined);
+    (chap: ChapterInfo) => {
+      const progress = getReadChapterNumber(novel.name, chap);
+      if (tracker && progress >= 0) {
+        noteReadingPage(novel.id, chap.path);
+        void updateAllTrackedNovels({ progress });
       }
     },
-    [novel, trackedNovel, tracker, updateAllTrackedNovels],
+    [novel.id, novel.name, tracker, updateAllTrackedNovels],
   );
+
+  /** Downloads that follow the reading; loaded only when they are turned on. */
+  const updateDownloads = useCallback(
+    (chap: ChapterInfo) => {
+      if (novel.isLocal || (deleteAfterReadSlots < 0 && !downloadAhead)) {
+        return;
+      }
+      loadReadChapters()
+        .afterChapterRead(novel, chap, chapterViewRef.current)
+        .catch(() => undefined);
+    },
+    [deleteAfterReadSlots, downloadAhead, novel],
+  );
+
+  useEffect(() => {
+    if (deleteAfterReadSlots < 0) {
+      return undefined;
+    }
+    // Not while reading: the chapter on screen can still load its pictures.
+    return () => {
+      void loadReadChapters().deletePendingChapters();
+    };
+  }, [deleteAfterReadSlots]);
 
   const markedReadRef = useRef<number | undefined>(undefined);
   /**
@@ -587,10 +619,17 @@ export default function useChapter(
         // a relative number
         markedReadRef.current = target.id;
         markChapterRead(target.id);
-        updateTracker(target.name);
+        updateTracker(target);
+        updateDownloads(target);
       }
     },
-    [incognitoMode, markChapterRead, updateChapterProgress, updateTracker],
+    [
+      incognitoMode,
+      markChapterRead,
+      updateChapterProgress,
+      updateDownloads,
+      updateTracker,
+    ],
   );
 
   /**
@@ -621,14 +660,14 @@ export default function useChapter(
       if (!after) {
         throw new Error(`Chapter ${chapterId} is not in the reader`);
       }
-      const excludedScanlators = excludedScanlatorsRef.current || [];
+      const view = chapterViewRef.current || [];
       const next =
         (await getNextChapter(
           after.novelId,
           after.position!,
           after.page ?? '',
-          excludedScanlators,
-        )) ?? (await loadNextPageChapter(after, excludedScanlators));
+          withCurrentChapter(view, after),
+        )) ?? (await loadNextPageChapter(after, view));
       if (!next) {
         return null;
       }

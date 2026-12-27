@@ -7,6 +7,10 @@ export const CHAPTER_ORDER = {
   positionDesc: 'position DESC',
   nameAsc: 'name ASC',
   nameDesc: 'name DESC',
+  numberAsc:
+    'COALESCE(editionStart, recognizedNumber, chapterNumber) ASC, position ASC',
+  numberDesc:
+    'COALESCE(editionStart, recognizedNumber, chapterNumber) DESC, position DESC',
 } as const;
 
 export type ChapterOrderKey = keyof typeof CHAPTER_ORDER;

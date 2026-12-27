@@ -100,19 +100,28 @@ type SourceChapterRow = {
   timeSpent: number | null;
   progress: number | null;
   isDownloaded: number | null;
+  hidden: number | null;
+  editionVolume: number | null;
+  editionStart: number | null;
+  editionEnd: number | null;
 };
 
 const MIGRATE_UPDATE_BATCH_SIZE = 100;
 const migrateUpdateSql = (rowCount: number) =>
-  `WITH m(id, bookmark, unread, readTime, timeSpent, progress) AS (VALUES ${new Array(
-    rowCount,
-  )
-    .fill('(?, ?, ?, ?, ?, ?)')
-    .join(', ')})
+  `WITH m(id, bookmark, unread, readTime, timeSpent, progress, hidden,
+          editionVolume, editionStart, editionEnd) AS (VALUES ${new Array(
+            rowCount,
+          )
+            .fill('(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .join(', ')})
    UPDATE Chapter
    SET bookmark = m.bookmark, unread = m.unread, readTime = m.readTime,
        timeSpent = COALESCE(Chapter.timeSpent, 0) + COALESCE(m.timeSpent, 0),
-       progress = m.progress
+       progress = m.progress,
+       hidden = COALESCE(m.hidden, Chapter.hidden),
+       editionVolume = COALESCE(m.editionVolume, Chapter.editionVolume),
+       editionStart = COALESCE(m.editionStart, Chapter.editionStart),
+       editionEnd = COALESCE(m.editionEnd, Chapter.editionEnd)
    FROM m
    WHERE Chapter.id = m.id`;
 const fullMigrateUpdateSql = migrateUpdateSql(MIGRATE_UPDATE_BATCH_SIZE);
@@ -198,7 +207,8 @@ export const migrateNovel = async (
     const sourceChapters = (
       await tx.execute(
         `SELECT id, name, chapterNumber, bookmark, unread, readTime, timeSpent,
-                progress, isDownloaded
+                progress, isDownloaded, hidden, editionVolume, editionStart,
+                editionEnd
          FROM Chapter WHERE novelId = ? ORDER BY id`,
         [fromNovel.id],
       )
@@ -276,6 +286,10 @@ export const migrateNovel = async (
           from.readTime,
           from.timeSpent,
           from.progress,
+          from.hidden,
+          from.editionVolume,
+          from.editionStart,
+          from.editionEnd,
         ]),
       );
     }

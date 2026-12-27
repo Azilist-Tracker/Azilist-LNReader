@@ -6,7 +6,7 @@ import { downloadFile } from '@plugins/helpers/fetch';
 import type { BackgroundTaskEnqueuer } from '@services/backgroundTasks/contracts';
 import { dbManager } from '@database/db';
 import { novelSchema, chapterSchema } from '@database/schema';
-import { eq, and, inArray } from 'drizzle-orm';
+import { eq, and, inArray, sql } from 'drizzle-orm';
 import NativeFile from '@modules/native-file';
 import { insertChapters } from '@database/queries/ChapterQueries';
 import { updateNovelSchedule } from './novelSchedule';
@@ -130,6 +130,8 @@ const updateNovelChapters = async (
         and(
           eq(chapterSchema.novelId, novelId),
           inArray(chapterSchema.path, newPaths),
+          // A copy the list hides is not downloaded either.
+          sql`${chapterSchema.duplicate} IS NOT 1`,
         ),
       )
       .all();

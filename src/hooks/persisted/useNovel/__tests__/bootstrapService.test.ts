@@ -61,6 +61,12 @@ const makeChapter = (
   position: id,
   scanlator: null,
   timeSpent: 0,
+  recognizedNumber: null,
+  hidden: false,
+  duplicate: false,
+  editionVolume: null,
+  editionStart: null,
+  editionEnd: null,
   ...overrides,
   releaseTime: overrides.releaseTime ?? '2024-01-01',
 });

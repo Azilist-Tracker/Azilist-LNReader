@@ -27,6 +27,15 @@ export const chapter = sqliteTable(
     progress: integer('progress'),
     scanlator: text('scanlator'),
     timeSpent: integer('timeSpent').default(0),
+    // Azit: the number read in the chapter's name (-1: none); null until read.
+    recognizedNumber: real('recognizedNumber'),
+    // Azit: hidden by hand, and hidden as the copy of another chapter.
+    hidden: integer('hidden', { mode: 'boolean' }).default(false),
+    duplicate: integer('duplicate', { mode: 'boolean' }).default(false),
+    // Azit: chapter edition, the number (or volumes) the chapter counts as.
+    editionVolume: integer('editionVolume', { mode: 'boolean' }),
+    editionStart: real('editionStart'),
+    editionEnd: real('editionEnd'),
   },
   table => [
     uniqueIndex('chapter_novel_path_unique').on(table.novelId, table.path),
@@ -42,6 +51,13 @@ export const chapter = sqliteTable(
     // Serve the per-row novel stats trigger, history and updates as seeks
     // instead of scans over a novel's (or every) chapter.
     index('chapterNovelUnreadIndex').on(table.novelId, table.unread),
+    // Azit: the same counts, for the chapters the list shows.
+    index('chapterNovelVisibleIndex').on(
+      table.novelId,
+      table.unread,
+      table.hidden,
+      table.duplicate,
+    ),
     index('chapterNovelReadTimeIndex')
       .on(table.novelId, table.readTime)
       .where(sql`"readTime" IS NOT NULL`),

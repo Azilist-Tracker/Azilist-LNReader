@@ -5,12 +5,12 @@
  * sends and reads novels: it says who it is (`X-Azit-App: lnreader`) and Azit keeps it to novel types, so it never
  * touches the manga Komikku tracks (and Komikku never touches these novels).
  */
-import { enqueue, flushQueue, isOffline } from './azitSync';
-import { cacheDirectory, downloadAsync } from 'expo-file-system/legacy';
-import {
+import { getString } from '@i18n/translations';
+import type {
   AuthenticationResult,
   SearchResult,
   Tracker,
+  UpdateContext,
   UserListEntry,
   UserListStatus,
 } from './index';
@@ -21,10 +21,11 @@ export type AzitAuthMeta = {
   /** Scores are 0-100 in Azit: shown like AniList's 10-point decimal format. */
   scoreFormat: 'POINT_10_DECIMAL';
 };
-type AzitAuth = AuthenticationResult<AzitAuthMeta>;
+export type AzitAuth = AuthenticationResult<AzitAuthMeta>;
 
-const APP = 'lnreader';
-const CREATE_PREFIX = 'create:';
+/** The id of the "Create in Azit" search result. */
+export const AZIT_CREATE_PREFIX = 'create:';
+const TIMEOUT_MS = 20_000;
 
 const toAzit: Record<UserListStatus, string> = {
   CURRENT: 'current',
@@ -38,6 +39,17 @@ const fromAzit: Record<string, UserListStatus> = Object.fromEntries(
   Object.entries(toAzit).map(([key, value]) => [value, key as UserListStatus]),
 );
 
+/** Azit answered, and refused. */
+export class AzitError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = 'AzitError';
+  }
+}
+
 /** `azit.local:8080/` -> `http://azit.local:8080` */
 export function normalizeServer(address: string): string {
   const trimmed = address.trim().replace(/\/+$/, '');
@@ -48,47 +60,60 @@ export function normalizeServer(address: string): string {
 }
 
 /** Azit gives its own pictures as paths (`/api/images/...`). */
-const absolute = (url: string | null | undefined, server: string) =>
+export const absoluteUrl = (url: string | null | undefined, server: string) =>
   !url ? '' : url.startsWith('/') ? `${server}${url}` : url;
 
-/** The address of the Azit last called (to make its picture paths absolute on the tracker card). */
-let lastServer = '';
+const errorMessage = (status: number, detail: unknown) => {
+  switch (status) {
+    case 401:
+      return getString('azit.errors.token');
+    case 404:
+      return getString('azit.errors.notFound');
+    case 423:
+      return getString('azit.errors.paused');
+    default:
+      return typeof detail === 'string'
+        ? detail
+        : getString('azit.errors.http', { status });
+  }
+};
 
-async function call<T>(
+export async function callAzit<T>(
   auth: Pick<AzitAuth, 'accessToken' | 'meta'>,
   method: string,
   path: string,
   body?: unknown,
 ): Promise<T> {
-  lastServer = auth.meta!.server;
-  const response = await fetch(`${auth.meta!.server}${path}`, {
-    method,
-    headers: {
-      'Authorization': `Bearer ${auth.accessToken}`,
-      'Accept': 'application/json',
-      'X-Azit-App': APP,
-      ...(body !== undefined && !(body instanceof FormData)
-        ? { 'Content-Type': 'application/json' }
-        : {}),
-    },
-    body:
-      body === undefined
-        ? undefined
-        : body instanceof FormData
-        ? body
-        : JSON.stringify(body),
-  });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(
-      typeof error?.detail === 'string'
-        ? error.detail
-        : response.status === 401
-        ? 'Azit refused the token (Settings -> Devices in Azit).'
-        : `Azit answered ${response.status}`,
-    );
+  const controller = new AbortController();
+  // A server that is off can leave a request hanging for minutes.
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const isForm = body instanceof FormData;
+    const response = await fetch(`${auth.meta!.server}${path}`, {
+      method,
+      signal: controller.signal,
+      headers: {
+        'Authorization': `Bearer ${auth.accessToken}`,
+        'Accept': 'application/json',
+        'X-Azit-App': 'lnreader',
+        ...(body !== undefined && !isForm
+          ? { 'Content-Type': 'application/json' }
+          : {}),
+      },
+      body:
+        body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new AzitError(
+        errorMessage(response.status, error?.detail),
+        response.status,
+      );
+    }
+    return response.status === 204 ? (undefined as T) : await response.json();
+  } finally {
+    clearTimeout(timer);
   }
-  return response.status === 204 ? (undefined as T) : response.json();
 }
 
 /** "Test connection": the address and the token, before saving them. */
@@ -104,246 +129,204 @@ export async function authenticateWithCredentials(
     },
   };
   if (!auth.meta.server) {
-    throw new Error(
-      'Give the address of your Azit (e.g. http://192.168.1.20:8080).',
-    );
+    throw new Error(getString('azit.errors.noServer'));
   }
-  const me = await call<{ ok?: boolean }>(auth, 'GET', '/api/devices/me');
+  const me = await callAzit<{ ok?: boolean }>(auth, 'GET', '/api/devices/me');
   if (!me?.ok) {
-    throw new Error('Azit refused this token.');
+    throw new Error(getString('azit.errors.token'));
   }
   // A device token does not expire: it works until it is revoked in Azit.
   return { ...auth, expiresAt: new Date(Date.UTC(2999, 0, 1)) };
 }
 
-type AzitEntry = {
+export type AzitEntry = {
   media_id: number;
   title: string;
+  type: string;
+  created?: boolean;
   in_library: boolean;
   status: string | null;
   progress: Record<string, number>;
   score: number | null;
   total: number | null;
   cover_url: string | null;
+  started_on: string | null;
+  finished_on: string | null;
 };
 
-const toEntry = (
+/** An Azit entry as a link of the app. */
+export const toLink = (
   entry: AzitEntry,
-): UserListEntry & {
-  id: number;
-  totalChapters?: number;
-  title?: string;
-  coverImage?: string;
-} => ({
+  auth: Pick<AzitAuth, 'meta'>,
+): SearchResult & UserListEntry => ({
   id: entry.media_id,
-  // Azit's own title and cover on the tracker card (not the search result's "+ Create … in Azit").
   title: entry.title,
-  ...(entry.cover_url && lastServer
-    ? { coverImage: absolute(entry.cover_url, lastServer) }
-    : {}),
+  coverImage: absoluteUrl(entry.cover_url, auth.meta!.server),
   status: (entry.status && fromAzit[entry.status]) || 'PLANNING',
-  progress: Math.floor(entry.progress?.chapter ?? 0),
+  progress: entry.progress?.chapter ?? 0,
+  volume: entry.progress?.volume ?? 0,
   score: entry.score ?? 0,
   totalChapters: entry.total ?? undefined,
+  startedOn: entry.started_on,
+  finishedOn: entry.finished_on,
 });
 
-/** What the app knows about the novel being linked: used by "Create in Azit" (title, cover, details, page). */
-export type AzitNovelContext = {
+/** Everything Azit can find a title by. */
+export type AzitTitleQuery = {
   title: string;
-  cover?: string | null;
-  summary?: string | null;
-  author?: string | null;
-  artist?: string | null;
-  genres?: string | null;
-  url?: string | null;
-  source?: string | null;
-  status?: string | null;
-  chaptersRead?: number;
-  /** Set in the "Create in Azit" form: the Azit type (novel, light_novel, web_novel), my status and score (0-100). */
-  typeSlug?: string;
-  entryStatus?: string;
-  score?: number;
-};
-let novelContext: AzitNovelContext | null = null;
-/** Set by the search dialog: the novel the results are for. */
-export const getAzitNovelContext = () => novelContext;
-export const setAzitNovelContext = (context: AzitNovelContext | null) => {
-  novelContext = context;
+  anilist_id?: number;
+  url?: string;
+  home_url?: string;
 };
 
-const releaseStatus = (status?: string | null) => {
-  const value = (status || '').toLowerCase();
-  if (value.includes('ongoing')) return 'releasing';
-  if (value.includes('complete')) return 'finished';
-  if (value.includes('hiatus')) return 'hiatus';
-  if (value.includes('cancel')) return 'cancelled';
-  return undefined;
+/** The title of the library this novel is, or null. Nothing is written. */
+export const lookupInAzit = async (auth: AzitAuth, query: AzitTitleQuery) => {
+  const entry = await callAzit<AzitEntry | null>(
+    auth,
+    'POST',
+    '/api/tracking/lookup',
+    { ...query, kind: 'novel' },
+  );
+  return entry?.media_id ? entry : null;
 };
 
-/** Sends the cover the app shows (a local file or the site's picture) so Azit keeps the file, not a link. */
-async function uploadCover(
-  auth: AzitAuth,
-  cover?: string | null,
-): Promise<number | undefined> {
-  if (!cover) {
-    return undefined;
-  }
-  try {
-    let uri = cover;
-    if (/^https?:/i.test(cover)) {
-      const target = `${cacheDirectory}azit-cover-${Date.now()}.jpg`;
-      uri = (await downloadAsync(cover, target)).uri;
-    }
-    const form = new FormData();
-    // React Native's fetch sends a local file from its uri (file:// or content://).
-    form.append('file', {
-      uri,
-      name: 'cover.jpg',
-      type: 'image/jpeg',
-    } as any);
-    const image = await call<{ id: number }>(
-      auth,
-      'POST',
-      '/api/tracking/images',
-      form,
-    );
-    return image.id;
-  } catch {
-    return undefined; // Azit then tries the link itself
-  }
-}
-
-async function createInAzit(auth: AzitAuth, title: string) {
-  const context = novelContext && novelContext.title ? novelContext : { title };
-  const coverImageId = await uploadCover(auth, context.cover);
-  const entry = await call<AzitEntry>(auth, 'POST', '/api/tracking/progress', {
-    title: context.title || title,
-    kind: 'novel',
-    type_slug: context.typeSlug || undefined,
-    force_create: true,
-    create_if_missing: true,
-    only_forward: false,
-    url: context.url || undefined,
-    link_label: context.source || undefined,
-    cover_url:
-      context.cover && /^https?:/.test(context.cover)
-        ? context.cover
-        : undefined,
-    cover_image_id: coverImageId,
-    description: context.summary?.slice(0, 20000) || undefined,
-    authors: [context.author, context.artist]
-      .flatMap(name => (name || '').split(','))
-      .map(name => name.trim())
-      .filter(Boolean)
-      .filter((name, index, all) => all.indexOf(name) === index)
-      .slice(0, 20),
-    genres: (context.genres || '')
-      .split(',')
-      .map(name => name.trim())
-      .filter(Boolean)
-      .slice(0, 50),
-    release_status: releaseStatus(context.status),
-    chapter: context.chaptersRead || undefined,
-    status:
-      context.entryStatus || (context.chaptersRead ? 'current' : 'planning'),
-    score: context.score || undefined,
-  });
-  return entry;
-}
+const toWrite = (
+  id: number | string,
+  payload: Partial<UserListEntry>,
+  context: UpdateContext | undefined,
+) => ({
+  media_id: Number(id),
+  title: (context?.title || 'Novel').slice(0, 400),
+  kind: 'novel',
+  create_if_missing: false,
+  only_forward: !!context?.onlyForward,
+  chapter: payload.progress,
+  volume: payload.volume,
+  status: payload.status && toAzit[payload.status],
+  // 0 is no score at all.
+  ...(payload.score === undefined
+    ? {}
+    : { score: Math.round(payload.score) || null }),
+  ...(payload.startedOn === undefined
+    ? {}
+    : { started_on: payload.startedOn || null }),
+  ...(payload.finishedOn === undefined
+    ? {}
+    : { finished_on: payload.finishedOn || null }),
+  url: context?.chapterUrl,
+  home_url: context?.novelUrl,
+  link_label: context?.siteName,
+});
 
 export const azitTracker: Tracker<AzitAuthMeta> = {
   // The login is a form (address + token), see `authenticateWithCredentials`.
-  authenticate: () =>
-    Promise.reject(
-      new Error('Log in to Azit with its address and a device token.'),
-    ),
+  authenticate: () => Promise.reject(new Error(getString('azit.errors.token'))),
   revalidate: undefined,
 
   handleSearch: async (search, auth) => {
-    const page = await call<{ items: any[] }>(
+    const page = await callAzit<{ items: any[] }>(
       auth,
       'GET',
       `/api/media?search=${encodeURIComponent(search)}&per_page=25`,
     );
-    const results: SearchResult[] = page.items.map(item => ({
-      id: item.id,
-      title: item.title,
-      coverImage: absolute(item.cover_url, auth.meta!.server),
-      totalChapters: item.unit_totals?.chapter || undefined,
-    }));
-    // Always last: a new title in Azit, made from this novel (cover, details, page, chapters read).
-    results.push({
-      id: `${CREATE_PREFIX}${search}`,
-      title: `+ Create "${(novelContext?.title || search).slice(
-        0,
-        80,
-      )}" in Azit`,
-      coverImage: '',
-    });
-    return results;
+    return [
+      ...page.items.map(item => ({
+        id: item.id,
+        title: item.title,
+        coverImage: absoluteUrl(item.cover_url, auth.meta!.server),
+        totalChapters: item.unit_totals?.chapter || undefined,
+      })),
+      // Always last, even when a title matches: it may be the wrong one.
+      {
+        id: `${AZIT_CREATE_PREFIX}${search}`,
+        title: getString('azit.create.searchResult', { name: search }),
+        coverImage: '',
+      },
+    ];
   },
 
-  getUserListEntry: async (id, auth) => {
-    const entry =
-      typeof id === 'string' && id.startsWith(CREATE_PREFIX)
-        ? await createInAzit(auth as AzitAuth, id.slice(CREATE_PREFIX.length))
-        : await call<AzitEntry>(auth, 'GET', `/api/tracking/entry/${id}`);
-    if (!entry.in_library) {
-      // Linked to a title of the catalogue not in the library yet: add it (planning, or reading from the chapters read).
-      const added = await call<AzitEntry>(
+  getUserListEntry: async (id, auth) =>
+    toLink(
+      await callAzit<AzitEntry>(auth, 'GET', `/api/tracking/entry/${id}`),
+      auth,
+    ),
+
+  linkEntry: async (id, auth) => {
+    const entry = await callAzit<AzitEntry>(
+      auth,
+      'GET',
+      `/api/tracking/entry/${id}`,
+    );
+    if (entry.in_library) {
+      return toLink(entry, auth);
+    }
+    // In Azit's catalogue but not in the library yet: picking it adds it.
+    const added = await callAzit<AzitEntry>(
+      auth,
+      'POST',
+      '/api/tracking/progress',
+      {
+        media_id: entry.media_id,
+        title: entry.title,
+        kind: 'novel',
+        create_if_missing: true,
+      },
+    );
+    return toLink(added, auth);
+  },
+
+  updateUserListEntry: async (id, payload, auth, context) =>
+    toLink(
+      await callAzit<AzitEntry>(
         auth,
         'POST',
         '/api/tracking/progress',
-        {
-          media_id: entry.media_id,
-          title: entry.title,
-          kind: 'novel',
-          create_if_missing: true,
-          chapter: novelContext?.chaptersRead || undefined,
-        },
-      );
-      return toEntry(added);
-    }
-    return toEntry(entry);
+        toWrite(id, payload, context),
+      ),
+      auth,
+    ),
+
+  updateMany: async (updates, auth) => {
+    const { results } = await callAzit<{
+      results: (
+        | { ok: true; entry: AzitEntry }
+        | { ok: false; error: string; status: number }
+      )[];
+    }>(auth, 'POST', '/api/tracking/progress/batch', {
+      updates: updates.map(({ id, payload, context }) =>
+        toWrite(id, payload, context),
+      ),
+    });
+    return results.map(result =>
+      result.ok
+        ? toLink(result.entry, auth)
+        : new AzitError(
+            errorMessage(result.status, result.error),
+            result.status,
+          ),
+    );
   },
 
-  updateUserListEntry: async (id, payload, auth) => {
-    // What waited while Azit could not be reached goes first, in one request.
-    await flushQueue(auth as AzitAuth);
-    const send = () =>
-      call<AzitEntry>(auth, 'POST', '/api/tracking/progress', {
-        media_id: Number(id),
-        title: novelContext?.title || 'Novel',
-        kind: 'novel',
-        create_if_missing: false,
-        only_forward: false,
-        ...(payload.progress !== undefined
-          ? { chapter: payload.progress }
-          : {}),
-        ...(payload.status ? { status: toAzit[payload.status] } : {}),
-        ...(payload.score !== undefined
-          ? { score: Math.round(payload.score) }
-          : {}),
-      });
-    try {
-      return toEntry(await send());
-    } catch (error) {
-      if (!isOffline(error)) {
-        throw error;
-      }
-      // No connection: kept, and sent with the next update that reaches Azit. The app shows the new state now.
-      enqueue({
-        mediaId: Number(id),
-        title: novelContext?.title || 'Novel',
-        payload,
-        at: Date.now(),
-      });
-      return {
-        id: Number(id),
-        status: payload.status ?? 'CURRENT',
-        progress: payload.progress ?? 0,
-        score: payload.score ?? 0,
-      };
-    }
+  // The title stays in Azit's catalogue.
+  removeEntry: (id, auth) =>
+    callAzit<void>(auth, 'DELETE', `/api/tracking/entry/${id}`),
+
+  getReadingList: async auth => {
+    const titles = await callAzit<
+      {
+        media_id: number;
+        title: string;
+        cover_url: string | null;
+        progress: number;
+      }[]
+    >(auth, 'GET', '/api/tracking/reading/novels');
+    return titles.map(title => ({
+      id: title.media_id,
+      title: title.title,
+      coverImage: absoluteUrl(title.cover_url, auth.meta!.server),
+      progress: title.progress,
+    }));
   },
+
+  getEntryUrl: (id, auth) => `${auth.meta!.server}/media/${id}`,
 };

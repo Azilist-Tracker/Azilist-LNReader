@@ -62,6 +62,7 @@ interface NovelInfoHeaderProps {
   saveNovelCover: () => Promise<void>;
   theme: ThemeColors;
   totalChapters?: number;
+  missingChapters?: number;
   trackerSheetRef: React.RefObject<BottomSheetRef | null>;
 }
 
@@ -98,6 +99,7 @@ const NovelInfoHeader = ({
   saveNovelCover,
   theme,
   totalChapters,
+  missingChapters,
   trackerSheetRef,
 }: NovelInfoHeaderProps) => {
   const { hideBackdrop = false } = useAppSettings();
@@ -307,7 +309,13 @@ const NovelInfoHeader = ({
                   <Text style={[{ color: theme.onSurface }, styles.chapters]}>
                     {`${totalChapters ?? 0} ${getString(
                       'novelScreen.chapters',
-                    )}`}
+                    )}${
+                      missingChapters
+                        ? ` · ${getString('novelScreen.missingChapters', {
+                            count: missingChapters,
+                          })}`
+                        : ''
+                    }`}
                   </Text>
                 )}
               </View>

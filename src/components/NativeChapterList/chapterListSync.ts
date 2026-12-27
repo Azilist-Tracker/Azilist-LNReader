@@ -3,6 +3,7 @@ import calendar from 'dayjs/plugin/calendar';
 import type { ChapterRow, ChapterRowFormat } from '@modules/nitro-chapter-list';
 import type { ChapterInfo } from '@database/types';
 import { getString, localization } from '@i18n/translations';
+import { formatChapterEdition, getChapterEdition } from '@utils/chapterEdition';
 import type { DateFormat } from '@utils/dateFormat';
 
 export interface ChapterRowSettings {
@@ -27,13 +28,30 @@ export const toChapterRow = (chapter: ChapterInfo): ChapterRow => {
       releaseText = chapter.releaseTime;
     }
   }
+  const edition = getChapterEdition(chapter);
+  const number = edition && formatChapterEdition(edition);
+  const editionLabel =
+    edition &&
+    getString(
+      edition.isVolume
+        ? 'novelScreen.edition.volumeLabel'
+        : 'novelScreen.edition.chapterLabel',
+      { number },
+    );
   return {
     id: chapter.id,
-    name: chapter.name,
+    name: [
+      chapter.name,
+      editionLabel,
+      chapter.hidden && `· ${getString('novelScreen.hiddenChapter')}`,
+    ]
+      .filter(Boolean)
+      .join(' '),
     numberText:
-      chapter.chapterNumber === null || chapter.chapterNumber === undefined
+      number ??
+      (chapter.chapterNumber === null || chapter.chapterNumber === undefined
         ? ''
-        : String(chapter.chapterNumber),
+        : String(chapter.chapterNumber)),
     releaseTime,
     releaseText,
     scanlator: chapter.scanlator ?? '',

@@ -3,6 +3,8 @@ import { ChapterInfo, NovelInfo } from '@database/types';
 import { ChapterActionsDependencies } from './chapterActions';
 import { createBootstrapService } from '../store-helper/bootstrapService';
 import { BatchInfo, NovelSettings } from '../types';
+import type { ChapterEdition } from '@utils/chapterEdition';
+import type { DuplicateRule } from '@database/queries/ChapterMarkQueries';
 
 type ChapterTextValue = string | Promise<string>;
 
@@ -59,6 +61,12 @@ export interface NovelStoreChapterActions {
   /** Re-reads which loaded chapters are downloaded, without reloading the list. */
   syncDownloadedChapters: () => Promise<void>;
   increaseTimeSpent: (chapterId: number, timeSpent: number) => void;
+  /** Azit: hides chapters from this novel, or shows them again. */
+  setChaptersHidden: (chapterIds: number[], hidden: boolean) => Promise<void>;
+  /** Azit: what chapters count as; no edition gives back their own number. */
+  setChapterEditions: (
+    changes: { chapterId: number; edition?: ChapterEdition }[],
+  ) => Promise<void>;
 }
 
 export interface NovelStoreNovelActions {
@@ -103,6 +111,13 @@ export interface NovelStoreDependencies {
     novelPath: string,
     pluginId: string,
   ) => Promise<boolean>;
+  /** Hides the copies of chapters, or shows them again without a rule. */
+  setDuplicateRule?: (
+    novelId: number,
+    rule: DuplicateRule | undefined,
+  ) => Promise<void>;
+  /** Reads the chapter numbers that were never read, before sorting by them. */
+  ensureRecognizedNumbers?: (novelId: number) => Promise<void>;
   /** The release schedule saved for a novel, which joining the library works out. */
   readNovelSchedule?: (
     novelId: number,

@@ -42,6 +42,26 @@ const updateListEntryMutation = `mutation($id: Int!, $status: MediaListStatus, $
   }
 }`;
 
+const readingListQuery = `query($userId: Int!) {
+  MediaListCollection(userId: $userId, type: MANGA, status_in: [CURRENT, REPEATING]) {
+    lists {
+      entries {
+        progress
+        media {
+          id
+          format
+          title {
+            userPreferred
+          }
+          coverImage {
+            large
+          }
+        }
+      }
+    }
+  }
+}`;
+
 export const aniListTracker = {
   authenticate: async () => {
     if (!clientId) {
@@ -131,6 +151,27 @@ export const aniListTracker = {
       score: data.SaveMediaListEntry?.score || 0,
     };
   },
+  getReadingList: async auth => {
+    const { data } = await queryAniList(
+      readingListQuery,
+      { userId: auth.meta!.userId },
+      auth,
+    );
+    const entries = new Map<number, any>();
+    // An entry of a custom list is in its status list too.
+    data.MediaListCollection.lists.forEach((list: any) =>
+      list.entries.forEach((entry: any) => entries.set(entry.media.id, entry)),
+    );
+    return [...entries.values()]
+      .filter(({ media }) => media.format === 'NOVEL')
+      .map(({ media, progress }) => ({
+        id: media.id,
+        title: media.title.userPreferred,
+        coverImage: media.coverImage.large,
+        progress,
+      }));
+  },
+  getEntryUrl: id => `https://anilist.co/manga/${id}`,
 } as Tracker<{ userId: number; scoreFormat: string }>;
 
 export async function queryAniList(

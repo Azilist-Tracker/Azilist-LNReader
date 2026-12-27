@@ -501,6 +501,8 @@ const chapterNovelIdIndex = chapterRestoreColumns.keys.indexOf('novelId');
 const chapterIsDownloadedIndex =
   chapterRestoreColumns.keys.indexOf('isDownloaded');
 const chapterUnreadIndex = chapterRestoreColumns.keys.indexOf('unread');
+const chapterHiddenIndex = chapterRestoreColumns.keys.indexOf('hidden');
+const chapterDuplicateIndex = chapterRestoreColumns.keys.indexOf('duplicate');
 const chapterReadTimeIndex = chapterRestoreColumns.keys.indexOf('readTime');
 const chapterUpdatedTimeIndex =
   chapterRestoreColumns.keys.indexOf('updatedTime');
@@ -626,6 +628,7 @@ const restoreNovelAndChapters = async (
   const { keys, columns } = chapterRestoreColumns;
   let downloadedCount = 0;
   let unreadCount = 0;
+  let visibleCount = 0;
   let hasReadTime = false;
   let hasUpdatedTime = false;
   // SQLite runs each insert on its own thread, so the next statement's
@@ -640,6 +643,10 @@ const restoreNovelAndChapters = async (
     const params: Scalar[] = [];
     for (const chapter of batch) {
       const values = chapter as unknown as Record<string, unknown>;
+      const isVisible = [chapterHiddenIndex, chapterDuplicateIndex].every(
+        c => toDriverValue(columns[c], values[keys[c]]) !== 1,
+      );
+      if (isVisible) visibleCount++;
       for (let c = 0; c < keys.length; c++) {
         if (c === chapterNovelIdIndex) {
           params.push(restoredNovel.id);
@@ -649,7 +656,7 @@ const restoreNovelAndChapters = async (
         if (c === chapterIsDownloadedIndex) {
           if (value === 1) downloadedCount++;
         } else if (c === chapterUnreadIndex) {
-          if (value === 1) unreadCount++;
+          if (value === 1 && isVisible) unreadCount++;
         } else if (c === chapterReadTimeIndex) {
           if (value !== null) hasReadTime = true;
         } else if (c === chapterUpdatedTimeIndex) {
@@ -693,7 +700,7 @@ const restoreNovelAndChapters = async (
       ? ', lastReadAt = (SELECT MAX(readTime) FROM Chapter WHERE novelId = Novel.id)'
       : '';
     await tx.execute(`${baseStats}${lastReadClause} WHERE id = ?`, [
-      chapters.length,
+      visibleCount,
       downloadedCount,
       unreadCount,
       restoredNovel.id,

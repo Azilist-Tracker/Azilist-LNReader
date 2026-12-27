@@ -14,7 +14,14 @@ import { createInitialChapterSlice } from './novelStore.chapterState';
 import { createNovelStoreChapterActions } from './novelStore.chapterActions';
 import { createBootstrapService } from '../store-helper/bootstrapService';
 import { defaultChapterActionsDependencies } from './chapterActions';
+import {
+  ensureRecognizedNumbers,
+  setDuplicateRule,
+} from '@database/queries/ChapterMarkQueries';
 import { getNovelById } from '@database/queries/NovelQueries';
+
+const loadReadChapters = () =>
+  require('@services/readChapters') as typeof import('@services/readChapters');
 
 interface Props {
   pluginId: string;
@@ -53,7 +60,19 @@ export function createStore({
   let storeRef: { getState: () => NovelStoreState } | null = null;
   const deps: NovelStoreDependencies = {
     bootstrapService,
-    chapterActionsDependencies: defaultChapterActionsDependencies,
+    chapterActionsDependencies: {
+      ...defaultChapterActionsDependencies,
+      onMarkedRead: (novelId, isMarked) => {
+        loadReadChapters()
+          .afterMarkedRead(novelId, isMarked)
+          .then(deleted => {
+            if (deleted) {
+              return storeRef?.getState().actions.syncDownloadedChapters();
+            }
+          })
+          .catch(() => undefined);
+      },
+    },
     chapterRequestCoordinator,
     transformChapters: c => {
       const excluded =
@@ -72,6 +91,8 @@ export function createStore({
       novelPersistence.writeLastRead(persistenceInput, chapter),
     clearLastRead: () => novelPersistence.clearLastRead(persistenceInput),
     switchNovelToLibrary,
+    setDuplicateRule,
+    ensureRecognizedNumbers,
     readNovelSchedule: novelId => {
       const saved = getNovelById(novelId);
       return (

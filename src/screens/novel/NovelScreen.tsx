@@ -11,12 +11,15 @@ import { useAppSettings, useTheme } from '@hooks/persisted';
 import JumpToChapterModal from './components/JumpToChapterModal';
 import { Actionbar } from '../../components/Actionbar/Actionbar';
 import EditInfoModal from './components/EditInfoModal';
+import ChapterEditionDialog from './components/ChapterEditionDialog';
+import SelectionMenu from './components/SelectionMenu';
 import DownloadCustomChapterModal from './components/DownloadCustomChapterModal';
 import { useBoolean } from '@hooks';
 import NovelScreenLoading from './components/LoadingAnimation/NovelScreenLoading';
 import { NovelScreenProps } from '@navigators/types';
 import { getString } from '@i18n/translations';
 import type { ChapterFilterKey } from '@database/constants';
+import { getChapterView } from '@hooks/persisted/useNovel/types';
 import NovelAppbar from './components/NovelAppbar';
 import NovelScreenList from './components/NovelScreenList';
 import { ThemeColors } from '@theme/types';
@@ -28,6 +31,7 @@ import { useCustomNovelCover } from './hooks/useCustomNovelCover';
 import { useChapterSelection } from './hooks/useChapterSelection';
 import { useNovelScreenActions } from './hooks/useNovelScreenActions';
 import { useNovelRefresh } from './hooks/useNovelRefresh';
+import { useTrackerSync } from './hooks/useTrackerSync';
 import SetCategoryModal from './components/SetCategoriesModal';
 import { backgroundTasks } from '@services/backgroundTasks';
 import {
@@ -43,11 +47,13 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
   const novelSettings = useNovelValue('novelSettings');
   const pageIndex = useNovelValue('pageIndex');
   const pages = useNovelValue('pages');
-  const { setNovel, refreshNovel } = useNovelActions();
+  const { setNovel, refreshNovel, refreshChapters } = useNovelActions();
 
   const theme = useTheme();
   const { downloadNewChapters, refreshNovelMetadata, defaultChapterSort } =
     useAppSettings();
+
+  const syncTrackers = useTrackerSync(novel, refreshChapters);
 
   const showNovelError = !novel && !loading && error;
 
@@ -60,7 +66,7 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
       novel.id,
       novelSettings.filter,
       pages[pageIndex],
-      novelSettings.excludedScanlators,
+      getChapterView(novelSettings),
     );
   }, [novel, novelSettings, pageIndex, pages]);
 
@@ -83,7 +89,7 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
         pages[pageIndex],
         undefined,
         limit,
-        novelSettings.excludedScanlators,
+        getChapterView(novelSettings),
       );
     },
     [defaultChapterSort, novel, novelSettings, pageIndex, pages],
@@ -116,10 +122,17 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
     setFalse: closeDlChapterModal,
   } = useBoolean();
 
+  const [editedChapterIds, setEditedChapterIds] = useState<number[]>();
+  const closeChapterEdition = useCallback(() => {
+    setEditedChapterIds(undefined);
+    clearSelection();
+  }, [clearSelection]);
+
   const {
     deleteDownloadedChapters,
     downloadAvailableChapters,
     selectionActions,
+    selectionMenu,
     shareNovel,
   } = useNovelScreenActions({
     getUndownloadedChapters,
@@ -127,6 +140,7 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
     novel,
     selectedIds: selected,
     selectedChapters,
+    openChapterEdition: setEditedChapterIds,
   });
   const downloadNextUnreadChapters = useCallback(
     (amount: number) =>
@@ -209,6 +223,7 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
                 iconColor={theme.onBackground}
                 onPress={selectAll}
               />
+              <SelectionMenu items={selectionMenu} />
             </Animated.View>
           )}
         </Portal>
@@ -246,6 +261,7 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
                 deleteDownloadSnackbar={deleteDownloadsSnackbar}
                 onRefresh={onRefresh}
                 updating={updating}
+                onLinked={syncTrackers}
               />
             </Suspense>
           )}
@@ -288,6 +304,12 @@ const Novel = ({ route, navigation }: NovelScreenProps) => {
                 setNovel={setNovel}
                 theme={theme}
               />
+              {editedChapterIds ? (
+                <ChapterEditionDialog
+                  chapterIds={editedChapterIds}
+                  onDismiss={closeChapterEdition}
+                />
+              ) : null}
               <DownloadCustomChapterModal
                 modalVisible={dlChapterModalVisible}
                 hideModal={closeDlChapterModal}

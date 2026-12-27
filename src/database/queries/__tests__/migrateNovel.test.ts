@@ -499,6 +499,32 @@ describe('migrateNovel', () => {
     expect(getChapterRows(fromId).every(row => row.unread === 0)).toBe(true);
     expect(getChapterRows(toId).every(row => row.unread === 1)).toBe(true);
   });
+
+  it('carries hidden chapters and their editions, and keeps the destination free of the rest', async () => {
+    const { fromId, toId } = await setupNovels();
+    insertChapters(fromId, 3);
+    insertChapters(toId, 3);
+    getTestDb().sqlite.executeSync(
+      `UPDATE Chapter SET hidden = CASE chapterNumber WHEN 1 THEN 1 ELSE hidden END,
+              editionVolume = CASE chapterNumber WHEN 2 THEN 1 ELSE editionVolume END,
+              editionStart = CASE chapterNumber WHEN 2 THEN 4 ELSE editionStart END,
+              editionEnd = CASE chapterNumber WHEN 2 THEN 6 ELSE editionEnd END
+       WHERE novelId = ?`,
+      [fromId],
+    );
+
+    await run(fromId, toId);
+
+    const rows = getTestDb().sqlite.executeSync(
+      `SELECT hidden, editionVolume, editionStart, editionEnd FROM Chapter
+       WHERE novelId = ? ORDER BY position`,
+      [toId],
+    ).rows as Record<string, number | null>[];
+    expect(rows.map(row => !!row.hidden)).toEqual([true, false, false]);
+    expect(rows[1]).toMatchObject({ editionStart: 4, editionEnd: 6 });
+    expect(rows[1].editionVolume).toBeTruthy();
+    expect(rows[2].editionStart).toBeNull();
+  });
 });
 
 describe('matchChapters', () => {

@@ -26,6 +26,8 @@ export interface DBNovelInfo extends NovelInfo {
   chaptersUnread: number | null;
   lastReadAt: string | null;
   lastUpdatedAt: string | null;
+  /** JSON `DuplicateRule`, null when duplicate chapters are shown. */
+  duplicateRule?: string | null;
 }
 
 export interface ChapterInfo {
@@ -45,6 +47,27 @@ export interface ChapterInfo {
   position?: number | null;
   scanlator?: string | null;
   timeSpent: number | null;
+  /** The number read in the name; -1 when it has none, null until read. */
+  recognizedNumber?: number | null;
+  /** Hidden by hand (selection menu, Hide). */
+  hidden?: boolean | null;
+  /** Hidden as the copy of another chapter with the same number. */
+  duplicate?: boolean | null;
+  /** Chapter edition: what the chapter counts as instead of its own number. */
+  editionVolume?: boolean | null;
+  editionStart?: number | null;
+  editionEnd?: number | null;
+}
+
+/** Which chapters of a novel its list shows, and the order they are read in. */
+export interface ChapterView {
+  excludedScanlators?: string[];
+  /** Chapters hidden by hand are shown too. */
+  showHidden?: boolean;
+  /** Next and previous follow the chapter numbers instead of the source. */
+  byNumber?: boolean;
+  /** The chapter being read, for next and previous. */
+  current?: ChapterInfo;
 }
 
 export interface DownloadedChapter extends ChapterInfo {

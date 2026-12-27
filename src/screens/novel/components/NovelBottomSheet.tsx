@@ -1,5 +1,11 @@
 import { compareStrings } from '@utils/compareStrings';
-import React, { useCallback, useState, useMemo, useRef } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useState,
+  useMemo,
+  useRef,
+} from 'react';
 import {
   StyleSheet,
   View,
@@ -21,12 +27,13 @@ import BottomSheet, {
 import { getString } from '@i18n/translations';
 
 import { Checkbox, SortItem } from '@components/Checkbox/Checkbox';
-import { Button, TopTabBar } from '@components';
+import { Button, RadioButton, TopTabBar } from '@components';
 
 import { ThemeColors } from '@theme/types';
 import { useNovelSettings } from '@hooks/persisted/useNovelSettings';
 import { useAppSettings } from '@hooks/persisted';
-import { useNovelValue } from '@screens/novel/NovelContext';
+import { useNovelActions, useNovelValue } from '@screens/novel/NovelContext';
+import { getHiddenChapterIds } from '@database/queries/ChapterMarkQueries';
 
 const SNAP_POINTS = [290];
 
@@ -55,7 +62,31 @@ const ChaptersSettingsSheet = ({
     showChapterTitles,
     excludedScanlators = [],
     setExcludedScanlators,
+    showHidden,
+    setShowHidden,
+    hideDuplicates,
+    setHideDuplicates,
   } = useNovelSettings();
+  const novelId = useNovelValue('novel')?.id;
+  const chapters = useNovelValue('chapters');
+  const { setChaptersHidden } = useNovelActions();
+  const [hiddenIds, setHiddenIds] = useState<number[]>([]);
+
+  useEffect(() => {
+    if (novelId === undefined) {
+      return undefined;
+    }
+    let cancelled = false;
+    // The list reloads after chapters are hidden or shown again.
+    getHiddenChapterIds(novelId)
+      .then(ids => {
+        if (!cancelled) setHiddenIds(ids);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [novelId, chapters]);
 
   const rawScanlators = useNovelValue('scanlators');
   const scanlators = useMemo(
@@ -123,6 +154,53 @@ const ChaptersSettingsSheet = ({
             cycleChapterFilter('bookmarked');
           }}
         />
+        <Checkbox
+          theme={theme}
+          label={getString('novelScreen.bottomSheet.filters.hideDuplicates')}
+          status={!!hideDuplicates}
+          onPress={() =>
+            setHideDuplicates(hideDuplicates ? undefined : 'first')
+          }
+        />
+        {hideDuplicates ? (
+          <View style={styles.nested}>
+            {(['first', 'last'] as const).map(keep => (
+              <RadioButton
+                key={keep}
+                theme={theme}
+                label={getString(
+                  keep === 'first'
+                    ? 'novelScreen.bottomSheet.filters.keepFirst'
+                    : 'novelScreen.bottomSheet.filters.keepLast',
+                )}
+                status={hideDuplicates === keep}
+                onPress={() => setHideDuplicates(keep)}
+              />
+            ))}
+          </View>
+        ) : null}
+        {hiddenIds.length > 0 ? (
+          <>
+            <Checkbox
+              theme={theme}
+              label={getString('novelScreen.bottomSheet.filters.showHidden', {
+                count: hiddenIds.length,
+              })}
+              status={!!showHidden}
+              onPress={() => setShowHidden(!showHidden)}
+            />
+            <Pressable
+              accessibilityRole="button"
+              android_ripple={{ color: theme.rippleColor }}
+              style={styles.unhideAll}
+              onPress={() => void setChaptersHidden(hiddenIds, false)}
+            >
+              <Text style={{ color: theme.primary }}>
+                {getString('novelScreen.bottomSheet.filters.unhideAll')}
+              </Text>
+            </Pressable>
+          </>
+        ) : null}
         {scanlators.length > 0 && (
           <View style={styles.scanlatorsContainer}>
             <Pressable
@@ -160,6 +238,12 @@ const ChaptersSettingsSheet = ({
       unreadStatus,
       scanlators,
       excludedScanlators,
+      hiddenIds,
+      hideDuplicates,
+      setChaptersHidden,
+      setHideDuplicates,
+      setShowHidden,
+      showHidden,
     ],
   );
 
@@ -179,6 +263,20 @@ const ChaptersSettingsSheet = ({
             sort === 'positionAsc'
               ? setChapterSort('positionDesc')
               : setChapterSort('positionAsc')
+          }
+          theme={theme}
+        />
+        <SortItem
+          label={getString('novelScreen.bottomSheet.order.byChapterNumber')}
+          status={
+            sort === 'numberAsc'
+              ? 'asc'
+              : sort === 'numberDesc'
+                ? 'desc'
+                : undefined
+          }
+          onPress={() =>
+            setChapterSort(sort === 'numberAsc' ? 'numberDesc' : 'numberAsc')
           }
           theme={theme}
         />
@@ -377,6 +475,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingRight: 16,
+  },
+  nested: {
+    paddingLeft: 24,
+  },
+  unhideAll: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
   },
   chevron: {
     marginTop: 8,

@@ -11,8 +11,17 @@ import { showToast } from '@utils/showToast';
 import BottomSheet, {
   BottomSheetRef,
 } from '@components/BottomSheet/BottomSheet';
-import { useTracker, useTrackedNovel } from '@hooks/persisted';
-import { TrackerName, UserListStatus } from '@services/Trackers';
+import { getTracker, useTracker, useTrackedNovel } from '@hooks/persisted';
+import { getString } from '@i18n/translations';
+import type {
+  SearchResult,
+  TrackerName,
+  UserListEntry,
+  UserListStatus,
+} from '@services/Trackers';
+import { refreshLink } from '@services/Trackers/trackSync';
+import { getErrorMessage } from '@utils/error';
+import * as WebBrowser from 'expo-web-browser';
 import { NovelInfo } from '@database/types';
 import { TrackerMetadata } from '@hooks/persisted/useTracker';
 import { getStatusLabel, getTrackerIcon } from './constants';
@@ -21,13 +30,47 @@ import TrackSearchDialog from './TrackSearchDialog';
 import SetTrackStatusDialog from './SetTrackStatusDialog';
 import SetTrackScoreDialog from './SetTrackScoreDialog';
 import SetTrackChaptersDialog from './SetTrackChaptersDialog';
+import SetTrackValueDialog from './SetTrackValueDialog';
+import RemoveTrackDialog from './RemoveTrackDialog';
+import { toNumberText } from './values';
 
 interface TrackSheetProps {
   bottomSheetRef: React.RefObject<BottomSheetRef | null>;
   novel: NovelInfo;
+  onLinked?: () => void;
 }
 
-const TrackSheet: React.FC<TrackSheetProps> = ({ bottomSheetRef, novel }) => {
+type ValueField = 'volume' | 'startedOn' | 'finishedOn';
+const VALUE_TITLES = {
+  volume: 'trackingScreen.edit.volumes',
+  startedOn: 'trackingScreen.edit.startedOn',
+  finishedOn: 'trackingScreen.edit.finishedOn',
+} as const;
+
+const showTrackerError = (name: TrackerName, error: unknown) =>
+  showToast(
+    getString('trackingScreen.updateFailed', {
+      name,
+      error: getErrorMessage(error),
+    }),
+  );
+
+const getOpenEntry = ({ name, auth }: TrackerMetadata, id: string | number) => {
+  const url = getTracker(name).getEntryUrl?.(id, auth);
+  return url
+    ? () => {
+        WebBrowser.openBrowserAsync(url).catch(error =>
+          showTrackerError(name, error),
+        );
+      }
+    : undefined;
+};
+
+const TrackSheet: React.FC<TrackSheetProps> = ({
+  bottomSheetRef,
+  novel,
+  onLinked,
+}) => {
   const { getAuthenticatedTrackers } = useTracker();
   const {
     getTrackedNovel,
@@ -108,58 +151,108 @@ const TrackSheet: React.FC<TrackSheetProps> = ({ bottomSheetRef, novel }) => {
     setActiveTracker(null);
   }, []);
 
+  /** Nothing is silent: a tracker that refuses says why. */
+  const update = useCallback(
+    (changes: Partial<UserListEntry>) => {
+      if (activeTracker) {
+        updateTrackedNovel(activeTracker, changes).catch(error =>
+          showTrackerError(activeTracker.name, error),
+        );
+      }
+    },
+    [activeTracker, updateTrackedNovel],
+  );
+
   const updateTrackChapters = useCallback(
     (newChapters: string) => {
-      if (!activeTracker) return;
-
-      if (!newChapters) {
-        showToast('Enter a valid number');
+      const progress = Number(newChapters.replace(',', '.'));
+      if (!newChapters.trim() || !(progress >= 0)) {
+        showToast(getString('trackingScreen.edit.invalidNumber'));
         return;
       }
-
-      const newProgress = Number(newChapters);
-      if (isNaN(newProgress)) {
-        showToast('Enter a valid number');
-        return;
-      }
-
-      updateTrackedNovel(activeTracker, { progress: newProgress });
+      update({ progress });
     },
-    [activeTracker, updateTrackedNovel],
+    [update],
   );
-
   const updateTrackStatus = useCallback(
-    (newStatus: UserListStatus) => {
-      if (!activeTracker) return;
-      updateTrackedNovel(activeTracker, { status: newStatus });
-    },
-    [activeTracker, updateTrackedNovel],
+    (status: UserListStatus) => update({ status }),
+    [update],
   );
-
   const updateTrackScore = useCallback(
-    (newScore: number) => {
-      if (!activeTracker) return;
-      updateTrackedNovel(activeTracker, { score: newScore });
-    },
-    [activeTracker, updateTrackedNovel],
+    (score: number) => update({ score }),
+    [update],
   );
 
-  const handleUntrack = useCallback(
-    (trackerName: TrackerName) => {
-      untrackNovelFrom(trackerName);
+  const [valueField, setValueField] = useState<ValueField>();
+  const handleSetValueDialog = useCallback(
+    (tracker: TrackerMetadata, field: ValueField) => {
+      setActiveTracker(tracker);
+      closeBottomSheet();
+      setValueField(field);
     },
-    [untrackNovelFrom],
+    [closeBottomSheet],
+  );
+  const handleDismissValueDialog = useCallback(() => {
+    setValueField(undefined);
+    setActiveTracker(null);
+  }, []);
+  const updateTrackValue = useCallback(
+    (value: string) => {
+      if (valueField === 'volume') {
+        update({ volume: Number(value) || 0 });
+      } else if (valueField) {
+        update({ [valueField]: value || null });
+      }
+    },
+    [update, valueField],
+  );
+
+  const [removeDialog, setRemoveDialog] = useState(false);
+  const handleRemoveDialog = useCallback(
+    (tracker: TrackerMetadata) => {
+      setActiveTracker(tracker);
+      closeBottomSheet();
+      setRemoveDialog(true);
+    },
+    [closeBottomSheet],
+  );
+  const handleDismissRemoveDialog = useCallback(() => {
+    setRemoveDialog(false);
+    setActiveTracker(null);
+  }, []);
+
+  const refresh = useCallback(
+    (trackerName: TrackerName) => {
+      refreshLink(novel.id, trackerName).then(
+        () =>
+          showToast(
+            getString('trackingScreen.edit.refreshed', { name: trackerName }),
+          ),
+        error => showTrackerError(trackerName, error),
+      );
+    },
+    [novel.id],
+  );
+
+  /** Linking reads what was read there: the chapters follow at once. */
+  const trackNovel = useCallback(
+    async (tracker: TrackerMetadata, result: SearchResult) => {
+      await trackNovelOn(tracker, result);
+      onLinked?.();
+    },
+    [onLinked, trackNovelOn],
   );
 
   const snapPoints = useMemo(() => {
     const trackerCount = authenticatedTrackers.length;
     if (trackerCount === 0) return [130];
 
-    // Base height + (number of trackers * card height)
-    // Card height ~130px for add card, ~180px for tracked card
-    const hasAnyTracked = authenticatedTrackers.some(t => isTrackedOn(t.name));
-    const cardHeight = hasAnyTracked ? 180 : 130;
-    const totalHeight = 50 + trackerCount * cardHeight;
+    // Azit's card has a third row (volumes and dates).
+    const totalHeight = authenticatedTrackers.reduce(
+      (height, { name }) =>
+        height + (!isTrackedOn(name) ? 90 : name === 'Azit' ? 210 : 150),
+      50,
+    );
 
     return [Math.min(totalHeight, 600)]; // Cap at 600px
   }, [authenticatedTrackers, isTrackedOn]);
@@ -194,7 +287,14 @@ const TrackSheet: React.FC<TrackSheetProps> = ({ bottomSheetRef, novel }) => {
                   />
                 ) : (
                   <TrackedItemCard
-                    onUntrack={() => handleUntrack(tracker.name)}
+                    onUntrack={() => handleRemoveDialog(tracker)}
+                    onRefresh={() => refresh(tracker.name)}
+                    onOpen={getOpenEntry(tracker, trackedNovel.id)}
+                    onSetValue={
+                      tracker.name === 'Azit'
+                        ? field => handleSetValueDialog(tracker, field)
+                        : undefined
+                    }
                     tracker={tracker}
                     icon={trackerIcon}
                     trackItem={trackedNovel}
@@ -241,11 +341,39 @@ const TrackSheet: React.FC<TrackSheetProps> = ({ bottomSheetRef, novel }) => {
                     onUpdateScore={updateTrackScore}
                   />
                 ) : null}
+                {valueField ? (
+                  <SetTrackValueDialog
+                    title={getString(VALUE_TITLES[valueField])}
+                    kind={valueField === 'volume' ? 'number' : 'date'}
+                    value={
+                      valueField === 'volume'
+                        ? toNumberText(activeTrackedNovel.volume)
+                        : (activeTrackedNovel[valueField] ?? '')
+                    }
+                    onDismiss={handleDismissValueDialog}
+                    onSave={updateTrackValue}
+                  />
+                ) : null}
+                {removeDialog ? (
+                  <RemoveTrackDialog
+                    trackerName={activeTracker.name}
+                    title={activeTrackedNovel.title}
+                    canRemoveRemote={
+                      !!getTracker(activeTracker.name).removeEntry
+                    }
+                    onDismiss={handleDismissRemoveDialog}
+                    onRemove={fromTracker => {
+                      untrackNovelFrom(activeTracker.name, fromTracker).catch(
+                        error => showTrackerError(activeTracker.name, error),
+                      );
+                    }}
+                  />
+                ) : null}
               </>
             ) : trackSearchDialog ? (
               <TrackSearchDialog
                 tracker={activeTracker}
-                onTrackNovel={trackNovelOn}
+                onTrackNovel={trackNovel}
                 visible
                 onDismiss={handleDismissSearchDialog}
                 novelName={novel.name}

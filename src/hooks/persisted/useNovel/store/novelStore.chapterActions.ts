@@ -5,6 +5,8 @@ import { createBootstrapService } from '../store-helper/bootstrapService';
 import {
   bookmarkChaptersAction,
   ChapterActionsDependencies,
+  ChapterMarkDependencies,
+  defaultChapterMarkDependencies,
   deleteChapterAction,
   deleteChaptersAction,
   increaseTimeSpentAction,
@@ -17,7 +19,7 @@ import {
   syncDownloadedChaptersAction,
   updateChapterProgressAction,
 } from './chapterActions';
-import { NovelSettings } from '../types';
+import { getChapterView, NovelSettings } from '../types';
 import {
   ChapterTextCacheApi,
   ChapterRequestCoordinator,
@@ -105,7 +107,7 @@ export const createNovelStoreChapterActions = ({
             settingsSort: getSettingsSort(state.novelSettings),
             settingsFilter: getSettingsFilter(state.novelSettings),
             loadedBatch: state.batchInformation.batch,
-            excludedScanlators: state.novelSettings.excludedScanlators,
+            excludedScanlators: getChapterView(state.novelSettings),
           });
           if (requestId === chapterRequestCoordinator.current()) {
             set({
@@ -169,6 +171,43 @@ export const createNovelStoreChapterActions = ({
       ),
     },
   );
+
+  /** Hidden and edited chapters change what the list holds and where it starts. */
+  const runMarks = async (
+    write: (deps: ChapterMarkDependencies) => Promise<void>,
+  ) => {
+    const deps = {
+      ...defaultChapterMarkDependencies,
+      ...baseChapterActionsDependencies.marks,
+    };
+    try {
+      await write(deps);
+      await reloadLoadedChapters();
+      const state = get();
+      if (state.novel) {
+        set({
+          firstUnreadChapter:
+            deps.getFirstUnreadChapter(
+              state.novel.id,
+              getSettingsFilter(state.novelSettings),
+              state.pages[state.pageIndex],
+              getChapterView(state.novelSettings),
+            ) ?? undefined,
+        });
+      }
+    } catch (error) {
+      baseChapterActionsDependencies.showToast(
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  };
+
+  const reportMarkedRead = (isMarked: (chapterId: number) => boolean) => {
+    const { novel } = get();
+    if (novel) {
+      baseChapterActionsDependencies.onMarkedRead?.(novel.id, isMarked);
+    }
+  };
 
   const createChapterTextCache = (): ChapterTextCacheApi => {
     return {
@@ -267,7 +306,7 @@ export const createNovelStoreChapterActions = ({
           onBatchLoaded: (batch, chapters) => {
             appendBatch(request.version, batch, transformChapters(chapters));
           },
-          excludedScanlators: state.novelSettings.excludedScanlators,
+          excludedScanlators: getChapterView(state.novelSettings),
         });
       }
     })().finally(() => {
@@ -308,7 +347,7 @@ export const createNovelStoreChapterActions = ({
           settingsSort: getSettingsSort(state.novelSettings),
           settingsFilter: getSettingsFilter(state.novelSettings),
           batchInformation: state.batchInformation,
-          excludedScanlators: state.novelSettings.excludedScanlators,
+          excludedScanlators: getChapterView(state.novelSettings),
         });
 
         if (
@@ -372,6 +411,7 @@ export const createNovelStoreChapterActions = ({
         mutateChapters,
         chapterActionsDependencies,
       );
+      reportMarkedRead(id => id <= chapterId);
     },
 
     markChapterRead: chapterId => {
@@ -388,6 +428,8 @@ export const createNovelStoreChapterActions = ({
         mutateChapters,
         chapterActionsDependencies,
       );
+      const marked = new Set(chaptersState);
+      reportMarkedRead(id => marked.has(id));
     },
 
     markPreviousChaptersUnread: chapterId => {
@@ -458,6 +500,18 @@ export const createNovelStoreChapterActions = ({
         chapterActionsDependencies,
       );
     },
+
+    setChaptersHidden: async (chapterIds, hidden) => {
+      const { novel } = get();
+      if (novel) {
+        await runMarks(deps =>
+          deps.setChaptersHidden(novel.id, chapterIds, hidden),
+        );
+      }
+    },
+
+    setChapterEditions: changes =>
+      runMarks(deps => deps.setChapterEditions(changes)),
 
     increaseTimeSpent: (chapterId, timeSpent) => {
       increaseTimeSpentAction(chapterId, timeSpent, chapterActionsDependencies);

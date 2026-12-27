@@ -102,6 +102,20 @@ export const useNovelSettings = () => {
     [novel, writeNovelSettings, novelSettings],
   );
 
+  const setShowHidden = useCallback(
+    (showHidden: boolean) => {
+      writeNovelSettings({ ...novelSettings, showHidden });
+    },
+    [writeNovelSettings, novelSettings],
+  );
+
+  const setHideDuplicates = useCallback(
+    (hideDuplicates: 'first' | 'last' | undefined) => {
+      writeNovelSettings({ ...novelSettings, hideDuplicates });
+    },
+    [writeNovelSettings, novelSettings],
+  );
+
   // #endregion
 
   return useMemo(
@@ -115,6 +129,8 @@ export const useNovelSettings = () => {
       setChapterSort,
       setShowChapterTitles,
       setExcludedScanlators,
+      setShowHidden,
+      setHideDuplicates,
     }),
     [
       cycleChapterFilter,
@@ -126,6 +142,8 @@ export const useNovelSettings = () => {
       setChapterSort,
       setShowChapterTitles,
       setExcludedScanlators,
+      setShowHidden,
+      setHideDuplicates,
     ],
   );
 };

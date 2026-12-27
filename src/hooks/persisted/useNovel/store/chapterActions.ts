@@ -12,8 +12,13 @@ import {
   markPreviuschaptersRead as _markPreviuschaptersRead,
   updateChapterProgress as _updateChapterProgress,
   updateChapterProgressByIds as _updateChapterProgressByIds,
+  getFirstUnreadChapter as _getFirstUnreadChapter,
   increaseTimeSpent as _increaseTimeSpent,
 } from '@database/queries/ChapterQueries';
+import {
+  setChapterEditions as _setChapterEditions,
+  setChaptersHidden as _setChaptersHidden,
+} from '@database/queries/ChapterMarkQueries';
 import { ChapterInfo, NovelInfo } from '@database/types';
 import { getString as translateGetString } from '@i18n/translations';
 import { showToast } from '@utils/showToast';
@@ -22,7 +27,25 @@ type MutateChapters = (mutation: (chs: ChapterInfo[]) => ChapterInfo[]) => void;
 type SetChapters = (chs: ChapterInfo[]) => void;
 type TransformChapters = (chs: ChapterInfo[]) => ChapterInfo[];
 
+export interface ChapterMarkDependencies {
+  setChaptersHidden: typeof _setChaptersHidden;
+  setChapterEditions: typeof _setChapterEditions;
+  getFirstUnreadChapter: typeof _getFirstUnreadChapter;
+}
+
+export const defaultChapterMarkDependencies: ChapterMarkDependencies = {
+  setChaptersHidden: _setChaptersHidden,
+  setChapterEditions: _setChapterEditions,
+  getFirstUnreadChapter: _getFirstUnreadChapter,
+};
+
 export interface ChapterActionsDependencies {
+  /** Chapters were marked read by hand (trackers, downloads). */
+  onMarkedRead?: (
+    novelId: number,
+    isMarked: (chapterId: number) => boolean,
+  ) => void;
+  marks?: Partial<ChapterMarkDependencies>;
   bookmarkChapters: (chapterIds: number[]) => Promise<void>;
   markChapterRead: (chapterId: number) => Promise<void>;
   markChaptersRead: (chapterIds: number[]) => Promise<void>;

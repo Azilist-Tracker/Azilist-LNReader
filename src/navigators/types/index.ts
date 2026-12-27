@@ -79,7 +79,9 @@ export type SettingsStackParamList = {
   GeneralSettings: undefined;
   ReaderSettings: undefined;
   TrackerSettings: undefined;
-  AzitUnlinked: undefined;
+  TrackerUnlinked: undefined;
+  ReadingList: undefined;
+  WaitingUpdates: undefined;
   BackupSettings: undefined;
   AppearanceSettings: undefined;
   AdvancedSettings: undefined;
@@ -178,9 +180,17 @@ export type AppearanceSettingsScreenProps = NativeStackScreenProps<
   SettingsStackParamList,
   'AppearanceSettings'
 >;
-export type AzitUnlinkedScreenProps = NativeStackScreenProps<
+export type ReadingListScreenProps = NativeStackScreenProps<
   SettingsStackParamList,
-  'AzitUnlinked'
+  'ReadingList'
+>;
+export type WaitingUpdatesScreenProps = NativeStackScreenProps<
+  SettingsStackParamList,
+  'WaitingUpdates'
+>;
+export type TrackerUnlinkedScreenProps = NativeStackScreenProps<
+  SettingsStackParamList,
+  'TrackerUnlinked'
 >;
 export type TrackerSettingsScreenProps = NativeStackScreenProps<
   SettingsStackParamList,

@@ -26,6 +26,7 @@ import {
 import { showToast } from '@utils/showToast';
 
 import AutomaticUpdatesDialog from './AutomaticUpdatesDialog';
+import DownloadSettings from '../components/DownloadSettings';
 import DefaultChapterSortModal from '../components/DefaultChapterSortModal';
 import SettingSwitch from '../components/SettingSwitch';
 import DefaultCategoryDialog from './DefaultCategoryDialog';
@@ -343,8 +344,12 @@ const SettingsLibraryScreen = ({ navigation }: LibrarySettingsScreenProps) => {
           />
           <List.Item
             title={getString('generalSettingsScreen.chapterSort')}
-            description={`${getString('generalSettingsScreen.bySource')} ${
-              defaultChapterSort === 'positionAsc'
+            description={`${getString(
+              defaultChapterSort.startsWith('number')
+                ? 'generalSettingsScreen.byChapterNumber'
+                : 'generalSettingsScreen.bySource',
+            )} ${
+              defaultChapterSort.endsWith('Asc')
                 ? getString('generalSettingsScreen.asc')
                 : getString('generalSettingsScreen.desc')
             }`}
@@ -407,6 +412,7 @@ const SettingsLibraryScreen = ({ navigation }: LibrarySettingsScreenProps) => {
             }
             theme={theme}
           />
+          <DownloadSettings theme={theme} />
         </List.Section>
       </ScrollView>
       <DisplayModeModal
