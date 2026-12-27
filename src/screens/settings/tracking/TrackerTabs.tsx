@@ -1,6 +1,7 @@
 import { ScrollView, StyleSheet } from 'react-native';
 import { SelectableChip } from '@components';
 import type { TrackerName } from '@services/Trackers';
+import { getTrackerLabel } from '@services/Trackers/azitSites';
 import type { ThemeColors } from '@theme/types';
 
 interface TrackerTabsProps {
@@ -30,7 +31,9 @@ const TrackerTabs = ({
       <SelectableChip
         key={name}
         label={
-          counts?.[name] === undefined ? name : `${name} (${counts[name]})`
+          counts?.[name] === undefined
+            ? getTrackerLabel(name)
+            : `${getTrackerLabel(name)} (${counts[name]})`
         }
         selected={name === selected}
         mode="outlined"

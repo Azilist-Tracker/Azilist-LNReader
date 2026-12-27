@@ -45,11 +45,14 @@ export interface TrackSearchDialogProps extends BaseDialogProps {
 }
 
 export interface AddTrackingCardProps {
+  /** The Azit site it is for, when several are linked. */
+  siteLabel?: string;
   icon: ImageSourcePropType;
   onPress: () => void;
 }
 
 export interface TrackedItemCardProps {
+  siteLabel?: string;
   icon: ImageSourcePropType;
   tracker: TrackerMetadata;
   trackItem: TrackedNovel;

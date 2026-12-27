@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { ScrollView, StyleSheet, Text } from 'react-native';
 import { useMMKVObject } from 'react-native-mmkv';
 
@@ -12,6 +12,17 @@ import {
 import type { ThemeColors } from '@theme/types';
 import { showToast } from '@utils/showToast';
 import { trackSettings } from '@services/Trackers/trackLinks';
+
+const summarize = ({
+  linked,
+  missing,
+  failed,
+}: Pick<LinkReport, 'linked' | 'missing' | 'failed'>) =>
+  getString('azit.link.summary', {
+    linked,
+    missing: missing.length,
+    failed: failed.length,
+  });
 
 /** The settings only Azit has: linking the library, all at once or on its own. */
 const AzitSettings = ({
@@ -45,13 +56,7 @@ const AzitSettings = ({
         ))}
       </>
     ) : null;
-  const summary =
-    report &&
-    getString('azit.link.summary', {
-      linked: report.linked,
-      missing: report.missing.length,
-      failed: report.failed.length,
-    });
+  const summary = report && summarize(report);
 
   return (
     <>
@@ -127,8 +132,17 @@ const AzitSettings = ({
           <Dialog.Description>{summary}</Dialog.Description>
           <Dialog.ScrollArea>
             <ScrollView contentContainerStyle={styles.report}>
-              {names(getString('azit.link.missing'), report.missing)}
-              {names(getString('azit.link.failed'), report.failed)}
+              {(report.sites ?? [{ ...report, name: '' }]).map(site => (
+                <Fragment key={site.name}>
+                  {site.name ? (
+                    <Text style={[styles.site, { color: theme.onSurface }]}>
+                      {site.name}: {summarize(site)}
+                    </Text>
+                  ) : null}
+                  {names(getString('azit.link.missing'), site.missing)}
+                  {names(getString('azit.link.failed'), site.failed)}
+                </Fragment>
+              ))}
             </ScrollView>
           </Dialog.ScrollArea>
           <Dialog.Actions>
@@ -146,5 +160,6 @@ export default AzitSettings;
 
 const styles = StyleSheet.create({
   heading: { fontWeight: '600', marginTop: 8 },
+  site: { fontWeight: '600', marginTop: 12 },
   report: { gap: 6, paddingHorizontal: 24, paddingVertical: 12 },
 });

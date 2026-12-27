@@ -16,13 +16,18 @@ import { getString } from '@i18n/translations';
 import { navigationRef } from '@navigators/ShareIntentHandler';
 import type { ReadingListScreenProps } from '@navigators/types';
 import type { ReadingEntry, TrackerName } from '@services/Trackers';
+import { getTrackerLabel } from '@services/Trackers/azitSites';
 import {
-  getReadingList,
+  getShownList,
   linkAddedNovel,
   startAdding,
   withoutLinked,
 } from '@services/Trackers/readingList';
-import { getTrackerAuths } from '@services/Trackers/trackLinks';
+import {
+  getAzitNames,
+  getTrackerAuths,
+  isAzit,
+} from '@services/Trackers/trackLinks';
 import { getErrorMessage } from '@utils/error';
 import { showToast } from '@utils/showToast';
 import EntryRow from './EntryRow';
@@ -31,6 +36,8 @@ import TrackerTabs from './TrackerTabs';
 type TrackerList = {
   entries: ReadingEntry[];
   outdated?: boolean;
+  /** The tracker the entries are from: another Azit site when the main one is away. */
+  from?: TrackerName;
   error?: string;
 };
 
@@ -40,11 +47,14 @@ const ReadingListScreen = ({ navigation }: ReadingListScreenProps) => {
   const focused = useIsFocused();
   const [names] = useState(() =>
     (Object.keys(getTrackerAuths()) as TrackerName[]).filter(
-      name => getTracker(name).getReadingList,
+      name =>
+        getTracker(name).getReadingList &&
+        // Of the Azit sites, the main one.
+        (!isAzit(name) || name === getAzitNames()[0]),
     ),
   );
   const [selected, setSelected] = useState<TrackerName | undefined>(
-    names.includes('Azit') ? 'Azit' : names[0],
+    names.find(isAzit) ?? names[0],
   );
   const [lists, setLists] = useState<Partial<Record<TrackerName, TrackerList>>>(
     {},
@@ -54,8 +64,8 @@ const ReadingListScreen = ({ navigation }: ReadingListScreenProps) => {
   const load = useCallback(async (name: TrackerName, refresh = false) => {
     let list: TrackerList;
     try {
-      const { entries, outdated } = await getReadingList(name, refresh);
-      list = { entries: await withoutLinked(name, entries), outdated };
+      const { entries, outdated, from } = await getShownList(name, refresh);
+      list = { entries: await withoutLinked(from, entries), outdated, from };
     } catch (error) {
       list = { entries: [], error: getErrorMessage(error) };
     }
@@ -72,7 +82,7 @@ const ReadingListScreen = ({ navigation }: ReadingListScreenProps) => {
           showToast(
             getString('trackingScreen.linkedTo', {
               title: added.entry.title,
-              name: added.trackerName,
+              name: getTrackerLabel(added.trackerName),
             }),
           );
         }
@@ -86,11 +96,12 @@ const ReadingListScreen = ({ navigation }: ReadingListScreenProps) => {
     if (!selected) {
       return;
     }
-    await startAdding(selected, entry);
+    const from = list?.from ?? selected;
+    await startAdding(from, entry);
     showToast(
       getString('trackingScreen.readingList.hint', {
         title: entry.title,
-        name: selected,
+        name: getTrackerLabel(from),
       }),
     );
     navigationRef.navigate('GlobalSearchScreen', { searchText: entry.title });
@@ -131,7 +142,16 @@ const ReadingListScreen = ({ navigation }: ReadingListScreenProps) => {
       ) : null}
       {selected && list?.outdated ? (
         <Text style={[styles.note, { color: theme.onSurfaceVariant }]}>
-          {getString('trackingScreen.readingList.outdated', { name: selected })}
+          {getString('trackingScreen.readingList.outdated', {
+            name: getTrackerLabel(list.from ?? selected),
+          })}
+        </Text>
+      ) : selected && list?.from && list.from !== selected ? (
+        <Text style={[styles.note, { color: theme.onSurfaceVariant }]}>
+          {getString('trackingScreen.readingList.otherSite', {
+            name: getTrackerLabel(selected),
+            other: getTrackerLabel(list.from),
+          })}
         </Text>
       ) : null}
       {selected && !list ? (
@@ -149,7 +169,7 @@ const ReadingListScreen = ({ navigation }: ReadingListScreenProps) => {
                   ? getString('trackingScreen.readingList.noTracker')
                   : (list?.error ??
                     getString('trackingScreen.readingList.none', {
-                      name: selected,
+                      name: getTrackerLabel(selected),
                     }))
               }
               theme={theme}

@@ -1,3 +1,4 @@
+import type { AzitName } from '@services/Trackers';
 import type { DriveFile } from '@api/drive/types';
 import type { NovelInfo } from '@database/types';
 import type { NativeBackgroundTaskRecord } from '@modules/native-background-tasks';
@@ -66,6 +67,8 @@ export type LinkAzitData = {
   fromAniList: boolean;
   /** Unlink AniList, in the app only, from the novels that got linked. */
   unlinkAniList: boolean;
+  /** Only this Azit site (one just linked), else every site in use. */
+  site?: AzitName;
 };
 
 export type EpubImportFile = {

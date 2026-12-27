@@ -10,7 +10,12 @@ import { navigationRef } from '@navigators/ShareIntentHandler';
 import type { TrackerUnlinkedScreenProps } from '@navigators/types';
 import { getPlugin } from '@plugins/pluginManager';
 import type { TrackerName } from '@services/Trackers';
-import { getLinks, getTrackerAuths } from '@services/Trackers/trackLinks';
+import { getTrackerLabel } from '@services/Trackers/azitSites';
+import {
+  getAzitNames,
+  getLinks,
+  getTrackerAuths,
+} from '@services/Trackers/trackLinks';
 import EntryRow from './EntryRow';
 import TrackerTabs from './TrackerTabs';
 
@@ -25,7 +30,7 @@ const TrackerUnlinkedScreen = ({ navigation }: TrackerUnlinkedScreenProps) => {
     () => Object.keys(getTrackerAuths()) as TrackerName[],
   );
   const [selected, setSelected] = useState<TrackerName | undefined>(
-    names.includes('Azit') ? 'Azit' : names[0],
+    getAzitNames()[0] ?? names[0],
   );
   const [unlinked, setUnlinked] =
     useState<Partial<Record<TrackerName, LibraryNovels>>>();
@@ -56,7 +61,7 @@ const TrackerUnlinkedScreen = ({ navigation }: TrackerUnlinkedScreenProps) => {
       Object.fromEntries(
         Object.entries(unlinked ?? {}).map(([name, novels]) => [
           name,
-          novels.length,
+          novels?.length ?? 0,
         ]),
       ),
     [unlinked],
@@ -88,7 +93,7 @@ const TrackerUnlinkedScreen = ({ navigation }: TrackerUnlinkedScreenProps) => {
               description={
                 selected
                   ? getString('trackingScreen.unlinked.none', {
-                      name: selected,
+                      name: getTrackerLabel(selected),
                     })
                   : getString('trackingScreen.logInFirst')
               }

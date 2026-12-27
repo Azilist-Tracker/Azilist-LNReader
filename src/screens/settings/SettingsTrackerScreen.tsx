@@ -21,7 +21,7 @@ import { getString } from '@i18n/translations';
 import TrackerLoginDialog from './components/TrackerLoginDialog';
 import { authenticateWithCredentials as mangaUpdatesAuth } from '@services/Trackers/mangaUpdates';
 import { authenticateWithCredentials as kitsuAuth } from '@services/Trackers/kitsu';
-import { authenticateWithCredentials as azitAuth } from '@services/Trackers/azit';
+import { addSite, getAzitSites } from '@services/Trackers/azitSites';
 import { getLinks, trackSettings } from '@services/Trackers/trackLinks';
 import { forgetReadingList } from '@services/Trackers/readingList';
 import { getWaiting } from '@services/Trackers/trackSync';
@@ -63,7 +63,12 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
     trackSettings.updateOnMarkRead.get,
   );
   const [waitingCount, setWaitingCount] = useState(() => getWaiting().length);
-  useMMKVListener(() => setWaitingCount(getWaiting().length));
+  const [azitSites, setAzitSites] = useState(getAzitSites);
+  const isAzitUsed = azitSites.some(site => site.isOn);
+  useMMKVListener(() => {
+    setWaitingCount(getWaiting().length);
+    setAzitSites(getAzitSites());
+  });
 
   // Tracker Modal for logout confirmation
   const [logoutTrackerName, setLogoutTrackerName] = useState<string>('');
@@ -98,7 +103,15 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
         auth = await kitsuAuth(username, password);
       } else if (credentialLoginTracker === 'Azit') {
         // The site's address and a device token (Azit -> Settings -> Devices, type LNReader).
-        auth = await azitAuth(username, password);
+        const site = await addSite(username, password);
+        hideCredentialLogin();
+        showToast(getString('trackingScreen.loggedIn', { name: 'Azit' }));
+        // The novels Azit already has link themselves, in the background.
+        backgroundTasks.enqueue({
+          name: 'LINK_AZIT',
+          data: { fromAniList: false, unlinkAniList: false, site },
+        });
+        return;
       } else {
         throw new Error('Unknown tracker');
       }
@@ -108,13 +121,6 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
       showToast(
         getString('trackingScreen.loggedIn', { name: credentialLoginTracker }),
       );
-      if (credentialLoginTracker === 'Azit') {
-        // The novels Azit already has link themselves, in the background.
-        backgroundTasks.enqueue({
-          name: 'LINK_AZIT',
-          data: { fromAniList: false, unlinkAniList: false },
-        });
-      }
     } catch (error) {
       if (error instanceof Error) {
         throw error; /* Let the dialog handle the error display */
@@ -206,12 +212,21 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
             />
             <List.Item
               title="Azit Tracker"
-              description={getString('azit.description')}
+              description={
+                azitSites.length > 1
+                  ? getString('azit.sites.count', {
+                      count: azitSites.length,
+                      names: azitSites.map(site => site.label).join(', '),
+                    })
+                  : azitSites.length && !isAzitUsed
+                    ? getString('azit.sites.allOff')
+                    : getString('azit.description')
+              }
               left={azitLogo}
-              right={isTrackerAuthenticated('Azit') ? 'check' : undefined}
+              right={isAzitUsed ? 'check' : undefined}
               onPress={() => {
-                if (isTrackerAuthenticated('Azit')) {
-                  showModal('Azit');
+                if (azitSites.length) {
+                  navigation.navigate('AzitSites');
                 } else {
                   showCredentialLogin('Azit');
                 }
@@ -284,7 +299,7 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
                 />
               </>
             ) : null}
-            {isTrackerAuthenticated('Azit') ? (
+            {isAzitUsed ? (
               <AzitSettings
                 theme={theme}
                 hasAniList={getLinks({ trackerName: 'AniList' }).length > 0}

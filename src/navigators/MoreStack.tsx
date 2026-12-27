@@ -7,6 +7,7 @@ import TrackerSettings from '../screens/settings/SettingsTrackerScreen';
 import TrackerUnlinked from '../screens/settings/tracking/TrackerUnlinkedScreen';
 import ReadingList from '../screens/settings/tracking/ReadingListScreen';
 import WaitingUpdates from '../screens/settings/tracking/WaitingUpdatesScreen';
+import AzitSites from '../screens/settings/tracking/AzitSitesScreen';
 import ReaderSettings from '../screens/settings/SettingsReaderScreen/SettingsReaderScreen';
 import BackupSettings from '../screens/settings/SettingsBackupScreen';
 import AdvancedSettings from '../screens/settings/SettingsAdvancedScreen';
@@ -47,6 +48,7 @@ const SettingsStack = () => {
       <Stack.Screen name="TrackerUnlinked" component={TrackerUnlinked} />
       <Stack.Screen name="ReadingList" component={ReadingList} />
       <Stack.Screen name="WaitingUpdates" component={WaitingUpdates} />
+      <Stack.Screen name="AzitSites" component={AzitSites} />
       <Stack.Screen name="BackupSettings" component={BackupSettings} />
       <Stack.Screen name="AppearanceSettings" component={AppearanceSettings} />
       <Stack.Screen name="AdvancedSettings" component={AdvancedSettings} />

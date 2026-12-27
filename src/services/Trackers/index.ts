@@ -3,7 +3,13 @@ export type TrackerName =
   | 'MyAnimeList'
   | 'MangaUpdates'
   | 'Kitsu'
-  | 'Azit';
+  | AzitName;
+/**
+ * Every Azit site is a tracker of its own, so its links, waiting list and
+ * errors are its own too. The first one linked is `Azit`, the next ones
+ * `Azit-<id of the site>` (see `azitSites.ts`).
+ */
+export type AzitName = 'Azit' | `Azit-${string}`;
 /**
  * Normalized list status values.
  * Not all trackers will use all of these.
@@ -57,6 +63,8 @@ export type UserListEntry = {
   volume?: number;
   /** The entry's number of chapters in all */
   totalChapters?: number;
+  /** Its AniList id, when the tracker knows it (Azit) */
+  anilistId?: number;
 };
 
 /** A title the user is reading on a tracker. */

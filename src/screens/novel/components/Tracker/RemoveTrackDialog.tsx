@@ -3,10 +3,9 @@ import { useState } from 'react';
 import { Checkbox, Dialog } from '@components';
 import { useTheme } from '@hooks/persisted';
 import { getString } from '@i18n/translations';
-import type { TrackerName } from '@services/Trackers';
 
 interface RemoveTrackDialogProps {
-  trackerName: TrackerName;
+  trackerName: string;
   title: string;
   /** The tracker can remove the entry from its own list too. */
   canRemoveRemote: boolean;

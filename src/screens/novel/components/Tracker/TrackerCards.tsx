@@ -5,6 +5,8 @@ import { IconButton } from 'react-native-paper';
 import { NovelCoverImage } from '@components';
 import { useTheme } from '@hooks/persisted';
 import { getString } from '@i18n/translations';
+import { getTrackerLabel } from '@services/Trackers/azitSites';
+import { isAzit } from '@services/Trackers/trackLinks';
 import {
   getAniListScoreFormatting,
   getKitsuScoreFormatting,
@@ -14,6 +16,7 @@ import { AddTrackingCardProps, TrackedItemCardProps } from './types';
 export const AddTrackingCard: React.FC<AddTrackingCardProps> = ({
   onPress,
   icon,
+  siteLabel,
 }) => {
   const theme = useTheme();
 
@@ -31,6 +34,7 @@ export const AddTrackingCard: React.FC<AddTrackingCardProps> = ({
         >
           <Text style={[{ color: theme.primary }, styles.addTrackingText]}>
             {getString('trackingScreen.addTracking')}
+            {siteLabel ? ` (${siteLabel})` : ''}
           </Text>
         </Pressable>
       </View>
@@ -57,6 +61,7 @@ export const TrackedItemCard: React.FC<TrackedItemCardProps> = ({
   onChangeTitle,
   getStatus,
   icon,
+  siteLabel,
 }) => {
   const theme = useTheme();
   const borderColor = 'rgba(0, 0, 0, 0.12)';
@@ -66,7 +71,7 @@ export const TrackedItemCard: React.FC<TrackedItemCardProps> = ({
       return '-';
     }
 
-    if (tracker.name === 'AniList' || tracker.name === 'Azit') {
+    if (tracker.name === 'AniList' || isAzit(tracker.name)) {
       const formatting = getAniListScoreFormatting(
         tracker.auth.meta.scoreFormat,
         true,
@@ -105,7 +110,7 @@ export const TrackedItemCard: React.FC<TrackedItemCardProps> = ({
         <Pressable
           accessibilityRole={onOpen ? 'button' : undefined}
           accessibilityLabel={getString('trackingScreen.edit.open', {
-            name: tracker.name,
+            name: getTrackerLabel(tracker.name),
           })}
           disabled={!onOpen}
           onPress={onOpen}
@@ -134,6 +139,14 @@ export const TrackedItemCard: React.FC<TrackedItemCardProps> = ({
             >
               {trackItem.title}
             </Text>
+            {siteLabel ? (
+              <Text
+                numberOfLines={1}
+                style={[styles.valueLabel, { color: theme.onSurfaceVariant }]}
+              >
+                {siteLabel}
+              </Text>
+            ) : null}
           </Pressable>
           <IconButton
             icon="refresh"
@@ -147,7 +160,7 @@ export const TrackedItemCard: React.FC<TrackedItemCardProps> = ({
             <IconButton
               icon="open-in-new"
               accessibilityLabel={getString('trackingScreen.edit.open', {
-                name: tracker.name,
+                name: getTrackerLabel(tracker.name),
               })}
               iconColor={theme.onSurfaceVariant}
               size={21}

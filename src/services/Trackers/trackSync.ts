@@ -5,7 +5,7 @@
  *   tracker could not receive waits in a list of its own, sent as soon as that
  *   tracker answers again;
  * - opening a novel marks the chapters read elsewhere;
- * - a novel already in Azit links itself.
+ * - a novel already in Azit links itself, on each site that has it.
  */
 import type { ChapterInfo } from '@database/types';
 import { getChapterNumbers } from '@database/queries/ChapterMarkQueries';
@@ -23,7 +23,9 @@ import { getErrorMessage } from '@utils/error';
 import { getMMKVObject, MMKVStorage, setMMKVObject } from '@utils/mmkv/mmkv';
 import { showToast } from '@utils/showToast';
 import { type AzitAuth, lookupInAzit, toLink } from './azit';
+import { getTrackerLabel } from './azitSites';
 import type {
+  AzitName,
   SearchResult,
   TrackerName,
   UpdateContext,
@@ -31,10 +33,13 @@ import type {
   UserListStatus,
 } from './index';
 import {
+  getAniListId,
+  getAzitNames,
   getLink,
   getLinks,
   getReadingPage,
   getTrackerAuths,
+  isAzit,
   isLinked,
   removeLink,
   saveLink,
@@ -355,7 +360,7 @@ const announceSent = (trackerName: TrackerName, count: number) => {
         count === 1
           ? 'trackingScreen.waiting.sentOne'
           : 'trackingScreen.waiting.sent',
-        { count, name: trackerName },
+        { count, name: getTrackerLabel(trackerName) },
       ),
     );
   }
@@ -454,22 +459,18 @@ const onAnswer = (update: Pick<WaitingUpdate, 'novelId' | 'trackerName'>) => {
 
 // ---- chapters read
 
-/**
- * A chapter was read: every linked tracker behind it is updated. A novel Azit
- * already has links itself first. Nothing is shown when a tracker can't be
- * reached: the chapter waits for it.
- */
-export const trackChapterRead = async (
+/** Sends a chapter read to those of these trackers that are linked and behind it. */
+const sendChapterRead = async (
   novelId: number,
   chapter: number,
+  trackerNames: TrackerName[],
 ): Promise<void> => {
-  if (!(chapter >= 0)) {
-    return;
-  }
-  await autoLinkAzit(novelId);
   const auths = getTrackerAuths();
   const behind = getLinks({ novelId }).filter(
-    ({ trackerName, link }) => auths[trackerName] && chapter > link.progress,
+    ({ trackerName, link }) =>
+      trackerNames.includes(trackerName) &&
+      auths[trackerName] &&
+      chapter > link.progress,
   );
   if (!behind.length) {
     return;
@@ -501,11 +502,39 @@ export const trackChapterRead = async (
       } catch (error) {
         keepWaiting({ ...update, ...failure(error) });
         if (!isOffline(error)) {
-          showToast(`${trackerName}: ${getErrorMessage(error)}`);
+          showToast(
+            `${getTrackerLabel(trackerName)}: ${getErrorMessage(error)}`,
+          );
         }
       }
     }),
   );
+};
+
+/**
+ * A chapter was read: every linked tracker behind it is updated. A novel an
+ * Azit site already has links itself there first, which holds only that site
+ * back. Nothing is shown when a tracker can't be reached: the chapter waits
+ * for it.
+ */
+export const trackChapterRead = async (
+  novelId: number,
+  chapter: number,
+): Promise<void> => {
+  if (!(chapter >= 0)) {
+    return;
+  }
+  const linked = getLinks({ novelId }).map(({ trackerName }) => trackerName);
+  await Promise.all([
+    sendChapterRead(novelId, chapter, linked),
+    ...getAzitNames()
+      .filter(name => !linked.includes(name))
+      .map(async name => {
+        if (await autoLinkAzit(novelId, name)) {
+          await sendChapterRead(novelId, chapter, [name]);
+        }
+      }),
+  ]);
 };
 
 /** Chapters marked read by hand: the trackers follow the furthest one. */
@@ -515,7 +544,7 @@ export const trackChaptersMarkedRead = async (
 ): Promise<void> => {
   if (
     !trackSettings.updateOnMarkRead.get() ||
-    (!getLinks({ novelId }).length && !getTrackerAuths().Azit)
+    (!getLinks({ novelId }).length && !getAzitNames().length)
   ) {
     return;
   }
@@ -571,7 +600,11 @@ export const editEntry = async (
     }
     keepWaiting({ ...update, ...failure(error) });
     saveLink(novelId, trackerName, { ...link, ...payload });
-    showToast(getString('trackingScreen.waiting.kept', { name: trackerName }));
+    showToast(
+      getString('trackingScreen.waiting.kept', {
+        name: getTrackerLabel(trackerName),
+      }),
+    );
   }
 };
 
@@ -644,46 +677,86 @@ export const unlinkNovel = async (
   removeLink(novelId, trackerName);
 };
 
-const toAniListId = (novelId: number) => {
-  const id = Number(getLink(novelId, 'AniList')?.id);
-  return Number.isInteger(id) && id > 0 ? id : undefined;
-};
-
-/**
- * Links a novel to the title Azit has for it, found by its AniList id, its
- * page or its name. Nothing is created nor changed in Azit.
- */
-export const findInAzit = async (
-  novelId: number,
-): Promise<'linked' | 'missing' | 'skipped'> => {
-  const auth = getTrackerAuths().Azit as AzitAuth | undefined;
+/** The title an Azit site has for a novel, found by its AniList id, its page or its name. */
+const lookUpNovel = async (novelId: number, name: AzitName) => {
+  const auth = getTrackerAuths()[name] as AzitAuth | undefined;
   const novel = getNovelById(novelId);
-  if (!auth || !novel || isLinked(novelId, 'Azit')) {
-    return 'skipped';
+  if (!auth || !novel) {
+    return undefined;
   }
   const { novelUrl } = getNovelPage(novel);
   const entry = await lookupInAzit(auth, {
     title: novel.name,
-    anilist_id: toAniListId(novelId),
+    anilist_id: getAniListId(novelId),
     home_url: novelUrl,
     url: novelUrl,
   });
+  return entry && { inLibrary: entry.in_library, link: toLink(entry, auth) };
+};
+
+/**
+ * Links a novel to the title an Azit site has for it. Nothing is created nor
+ * changed there.
+ */
+export const findInAzit = async (
+  novelId: number,
+  name: AzitName = 'Azit',
+): Promise<'linked' | 'missing' | 'skipped'> => {
+  if (
+    isLinked(novelId, name) ||
+    !getTrackerAuths()[name] ||
+    !getNovelById(novelId)
+  ) {
+    return 'skipped';
+  }
+  const found = await lookUpNovel(novelId, name);
   // A title known to Azit but not in the library is not one being tracked.
-  if (!entry?.in_library) {
+  if (!found?.inLibrary) {
     return 'missing';
   }
-  saveLink(novelId, 'Azit', toLink(entry, auth));
+  // It can have been linked by hand, or the site disconnected, meanwhile.
+  if (isLinked(novelId, name) || !getTrackerAuths()[name]) {
+    return 'skipped';
+  }
+  saveLink(novelId, name, found.link);
   return 'linked';
 };
 
-const autoLinkAzit = async (novelId: number): Promise<void> => {
-  if (
-    trackSettings.autoLinkAzit.get() &&
-    getTrackerAuths().Azit &&
-    !isLinked(novelId, 'Azit')
-  ) {
-    await findInAzit(novelId).catch(() => undefined);
+/**
+ * The title of an Azit site with the AniList id of a novel, to offer first in
+ * the search: a name alone can be the one of another title.
+ */
+export const suggestInAzit = async (
+  novelId: number,
+  name: AzitName,
+): Promise<SearchResult | undefined> => {
+  const aniListId = getAniListId(novelId);
+  if (!aniListId) {
+    return undefined;
   }
+  const found = await lookUpNovel(novelId, name).catch(() => undefined);
+  if (found?.link.anilistId !== aniListId) {
+    return undefined;
+  }
+  const { id, title, coverImage, totalChapters, status } = found.link;
+  return {
+    id,
+    title,
+    coverImage,
+    totalChapters,
+    libraryStatus: found.inLibrary ? status : null,
+  };
+};
+
+/** Resolves to whether the novel is linked to the site. */
+const autoLinkAzit = async (
+  novelId: number,
+  name: AzitName,
+): Promise<boolean> => {
+  if (!isLinked(novelId, name) && trackSettings.autoLinkAzit.get()) {
+    await findInAzit(novelId, name).catch(() => undefined);
+  }
+  return isLinked(novelId, name);
 };
 
 // ---- from the trackers to the chapters
@@ -730,55 +803,96 @@ export const getLastReadNumber = (chapters: NumberedChapter[]): number => {
   return read.at(-1)?.number ?? 0;
 };
 
+type Answer = {
+  trackerName: TrackerName;
+  /** Undefined when what waited for the tracker was sent instead. */
+  link?: TrackLink;
+};
+
+/** Reads the entry of a novel again. Undefined when it is not linked, or the tracker is away. */
+const askTracker = async (
+  novelId: number,
+  trackerName: TrackerName,
+): Promise<Answer | undefined> => {
+  if (isAzit(trackerName) && !(await autoLinkAzit(novelId, trackerName))) {
+    return undefined;
+  }
+  const isWaiting = () =>
+    getWaiting().some(item => isSameEntry(item, { novelId, trackerName }));
+  // What waits was not received yet: the tracker's answer would undo it.
+  if (isWaiting()) {
+    await flushWaiting(trackerName);
+    return isWaiting() ? undefined : { trackerName };
+  }
+  const auth = getTrackerAuths()[trackerName];
+  const link = getLink(novelId, trackerName);
+  if (!auth || !link) {
+    return undefined;
+  }
+  try {
+    const remote = await getTracker(trackerName).getUserListEntry(
+      link.id,
+      auth,
+    );
+    if (!isLinked(novelId, trackerName)) {
+      return undefined;
+    }
+    const updated = { ...link, ...remote };
+    saveLink(novelId, trackerName, updated);
+    onAnswer({ novelId, trackerName });
+    return { trackerName, link: updated };
+  } catch {
+    return undefined;
+  }
+};
+
 /**
  * A novel was opened: its entries are read again on every tracker, the
  * chapters read elsewhere are marked read, and the trackers behind this device
- * catch up. Resolves to how many chapters were marked.
+ * catch up. Of the Azit sites, the main one says what was read, or the first
+ * after it that answers and has the novel; the others are not waited for.
+ * Resolves to how many chapters were marked.
  */
 export const syncNovel = async (novelId: number): Promise<number> => {
   const auths = getTrackerAuths();
-  await autoLinkAzit(novelId);
-  const links = getLinks({ novelId }).filter(
-    ({ trackerName }) => auths[trackerName],
-  );
-  if (!links.length) {
-    return 0;
-  }
-
-  let elsewhere = 0;
-  const answered = await Promise.all(
-    links.map(async ({ trackerName, link }) => {
-      // What waits was not received yet: the tracker's answer would undo it.
-      if (
-        getWaiting().some(item => isSameEntry(item, { novelId, trackerName }))
-      ) {
-        await flushWaiting(trackerName);
-        return undefined;
+  const others = getLinks({ novelId })
+    .map(({ trackerName }) => trackerName)
+    .filter(name => auths[name] && !isAzit(name));
+  const sites = getAzitNames().map(name => ({
+    name,
+    answer: askTracker(novelId, name),
+  }));
+  const readSites = async () => {
+    const asked: TrackerName[] = [];
+    for (const { name, answer } of sites) {
+      asked.push(name);
+      const found = await answer;
+      if (found) {
+        return { asked, found };
       }
-      try {
-        const remote = await getTracker(trackerName).getUserListEntry(
-          link.id,
-          auths[trackerName]!,
-        );
-        if (!isLinked(novelId, trackerName)) {
-          return undefined;
-        }
-        const updated = { ...link, ...remote };
-        saveLink(novelId, trackerName, updated);
-        onAnswer({ novelId, trackerName });
-        if (remote.status !== 'PLANNING') {
-          elsewhere = Math.max(elsewhere, remote.progress);
-        }
-        return { trackerName, link: updated };
-      } catch {
-        return undefined;
-      }
-    }),
-  );
-
+    }
+    return { asked, found: undefined };
+  };
+  const [{ asked, found }, ...otherAnswers] = await Promise.all([
+    readSites(),
+    ...others.map(name => askTracker(novelId, name)),
+  ]);
   if (!trackSettings.syncFromTrackers.get()) {
     return 0;
   }
+  if (!found && !otherAnswers.some(Boolean)) {
+    return 0;
+  }
+
+  const answered = [found, ...otherAnswers].flatMap(answer =>
+    answer?.link ? [answer.link] : [],
+  );
+  const elsewhere = Math.max(
+    0,
+    ...answered
+      .filter(link => link.status !== 'PLANNING')
+      .map(link => link.progress),
+  );
   const chapters = await getChapterNumbers(novelId);
   const marked = getChaptersReadElsewhere(chapters, elsewhere);
   if (marked.length) {
@@ -792,10 +906,20 @@ export const syncNovel = async (novelId: number): Promise<number> => {
       markedIds.has(chapter.id) ? { ...chapter, unread: false } : chapter,
     ),
   );
-  if (
-    answered.some(item => item && item.link.progress < Math.floor(lastRead))
-  ) {
-    await trackChapterRead(novelId, lastRead);
+  const isBehind = (link: TrackLink) => link.progress < Math.floor(lastRead);
+  for (const { name, answer } of sites) {
+    if (!asked.includes(name)) {
+      void answer
+        .then(late =>
+          late?.link && isBehind(late.link)
+            ? sendChapterRead(novelId, lastRead, [name])
+            : undefined,
+        )
+        .catch(() => undefined);
+    }
+  }
+  if (answered.some(isBehind)) {
+    await sendChapterRead(novelId, lastRead, [...asked, ...others]);
   }
   return marked.length;
 };

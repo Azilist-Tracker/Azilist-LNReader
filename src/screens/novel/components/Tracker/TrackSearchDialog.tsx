@@ -20,12 +20,14 @@ import { LegendList } from '@legendapp/list/react-native';
 import { Dialog, NovelCoverImage } from '@components';
 import { getTracker, useTheme } from '@hooks/persisted';
 import { getString } from '@i18n/translations';
-import { SearchResult } from '@services/Trackers';
+import type { AzitName, SearchResult } from '@services/Trackers';
 import { getStatusLabel } from './constants';
 import { TrackSearchDialogProps } from './types';
 import { showToast } from '@utils/showToast';
 import { getErrorMessage } from '@utils/error';
 import { AZIT_CREATE_PREFIX, type AzitAuth } from '@services/Trackers/azit';
+import { getTrackerLabel } from '@services/Trackers/azitSites';
+import { isAzit } from '@services/Trackers/trackLinks';
 
 /** Loaded on first use: only Azit has it. */
 const AzitCreateDialog = lazy(() => import('./AzitCreateDialog'));
@@ -39,6 +41,8 @@ const TrackSearchDialog: React.FC<TrackSearchDialogProps> = ({
   novel,
 }) => {
   const theme = useTheme();
+  const label = getTrackerLabel(tracker.name);
+  const novelId = novel?.id;
   const [loading, setLoading] = useState(false);
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [searchTextOverride, setSearchTextOverride] = useState<string>();
@@ -62,10 +66,20 @@ const TrackSearchDialog: React.FC<TrackSearchDialogProps> = ({
       setLoading(true);
       try {
         const trackerObj = getTracker(tracker.name);
-        const results = await trackerObj.handleSearch(
-          normalizedQuery,
-          tracker.auth,
-        );
+        const [found, sameTitle] = await Promise.all([
+          trackerObj.handleSearch(normalizedQuery, tracker.auth),
+          // The title with the novel's AniList id comes first.
+          isAzit(tracker.name) &&
+          novelId !== undefined &&
+          normalizedQuery === novelName.trim()
+            ? import('@services/Trackers/trackSync').then(({ suggestInAzit }) =>
+                suggestInAzit(novelId, tracker.name as AzitName),
+              )
+            : undefined,
+        ]);
+        const results = sameTitle
+          ? [sameTitle, ...found.filter(({ id }) => id !== sameTitle.id)]
+          : found;
 
         if (requestId === latestRequestId.current) {
           setSearchResults(results);
@@ -74,7 +88,7 @@ const TrackSearchDialog: React.FC<TrackSearchDialogProps> = ({
         if (requestId === latestRequestId.current) {
           showToast(
             `Failed to fetch search results from ${
-              tracker.name
+              label
             }: ${getErrorMessage(error)}`,
           );
           setSearchResults([]);
@@ -85,7 +99,7 @@ const TrackSearchDialog: React.FC<TrackSearchDialogProps> = ({
         }
       }
     },
-    [tracker.auth, tracker.name],
+    [label, novelId, novelName, tracker.auth, tracker.name],
   );
 
   const cancelScheduledSearch = useCallback(() => {
@@ -181,14 +195,14 @@ const TrackSearchDialog: React.FC<TrackSearchDialogProps> = ({
       Promise.resolve(onTrackNovel(tracker, selectedNovel)).catch(error =>
         showToast(
           getString('trackingScreen.linkFailed', {
-            name: tracker.name,
+            name: label,
             error: getErrorMessage(error),
           }),
         ),
       );
     }
     handleDismiss();
-  }, [selectedNovel, onTrackNovel, tracker, handleDismiss]);
+  }, [selectedNovel, onTrackNovel, tracker, label, handleDismiss]);
 
   const renderSearchResultCard = useCallback(
     (item: SearchResult) => {
@@ -241,7 +255,7 @@ const TrackSearchDialog: React.FC<TrackSearchDialogProps> = ({
                 >
                   {item.libraryStatus
                     ? getString('trackingScreen.search.inLibrary', {
-                        name: tracker.name,
+                        name: label,
                         status: getStatusLabel(item.libraryStatus),
                       })
                     : getString('trackingScreen.search.notInLibrary')}
@@ -252,12 +266,12 @@ const TrackSearchDialog: React.FC<TrackSearchDialogProps> = ({
         </TouchableRipple>
       );
     },
-    [selectedNovel, handleSelectNovel, theme, tracker.name],
+    [selectedNovel, handleSelectNovel, theme, label],
   );
 
   return (
     <Dialog.Root visible={visible} onDismiss={handleDismiss}>
-      <Dialog.Title>{tracker.name}</Dialog.Title>
+      <Dialog.Title>{label}</Dialog.Title>
       <Dialog.Content>
         <TextInput
           value={searchText}
@@ -317,6 +331,7 @@ const TrackSearchDialog: React.FC<TrackSearchDialogProps> = ({
         <Suspense fallback={null}>
           <AzitCreateDialog
             auth={tracker.auth as AzitAuth}
+            siteName={tracker.name as AzitName}
             novel={novel}
             title={creatingTitle}
             onDismiss={() => setCreatingTitle(undefined)}

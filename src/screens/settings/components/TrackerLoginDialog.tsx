@@ -10,6 +10,9 @@ interface TrackerLoginDialogProps {
   onSubmit: (username: string, password: string) => Promise<void>;
   usernameLabel?: string;
   passwordLabel?: string;
+  /** Azit: changing the address of a linked site can keep its token. */
+  initialUsername?: string;
+  passwordOptional?: boolean;
 }
 
 const TrackerLoginDialog: React.FC<TrackerLoginDialogProps> = ({
@@ -19,16 +22,18 @@ const TrackerLoginDialog: React.FC<TrackerLoginDialogProps> = ({
   onSubmit,
   usernameLabel = 'Username',
   passwordLabel = 'Password',
+  initialUsername = '',
+  passwordOptional = false,
 }) => {
   const theme = useTheme();
 
-  const [username, setUsername] = useState('');
+  const [username, setUsername] = useState(initialUsername);
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
   const handleSubmit = async () => {
-    if (!username.trim() || !password.trim()) {
+    if (!username.trim() || (!passwordOptional && !password.trim())) {
       setError(
         `${usernameLabel} and ${passwordLabel.toLowerCase()} are required`,
       );

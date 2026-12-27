@@ -10,6 +10,7 @@ import { useTheme } from '@hooks/persisted';
 import { getString } from '@i18n/translations';
 import { navigationRef } from '@navigators/ShareIntentHandler';
 import type { WaitingUpdatesScreenProps } from '@navigators/types';
+import { getTrackerLabel } from '@services/Trackers/azitSites';
 import {
   flushAllWaiting,
   getWaiting,
@@ -23,10 +24,12 @@ dayjs.extend(relativeTime);
 const describe = ({ payload, trackerName, error, failedAt }: WaitingUpdate) =>
   [
     payload.progress === undefined
-      ? getString('trackingScreen.waiting.change', { name: trackerName })
+      ? getString('trackingScreen.waiting.change', {
+          name: getTrackerLabel(trackerName),
+        })
       : getString('trackingScreen.waiting.chapter', {
           chapter: payload.progress,
-          name: trackerName,
+          name: getTrackerLabel(trackerName),
         }),
     failedAt
       ? getString('trackingScreen.waiting.failed', {

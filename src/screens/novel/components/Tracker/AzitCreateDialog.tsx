@@ -18,6 +18,7 @@ import type { NovelInfo } from '@database/types';
 import { useTheme } from '@hooks/persisted';
 import { getString } from '@i18n/translations';
 import { getPlugin } from '@plugins/pluginManager';
+import type { AzitName } from '@services/Trackers';
 import { type AzitAuth, fromAzit } from '@services/Trackers/azit';
 import {
   type AzitCandidate,
@@ -31,6 +32,7 @@ import {
   prepareCreation,
   toList,
 } from '@services/Trackers/azitCreate';
+import { getTrackerLabel } from '@services/Trackers/azitSites';
 import { getErrorMessage } from '@utils/error';
 import { showToast } from '@utils/showToast';
 import { getStatusLabel, STATUS_LABELS } from './constants';
@@ -60,6 +62,8 @@ const RELEASES: AzitReleaseStatus[] = [
 
 interface AzitCreateDialogProps {
   auth: AzitAuth;
+  /** The Azit site it is created in. */
+  siteName?: AzitName;
   novel: NovelInfo;
   /** The name searched, when it is not the novel's. */
   title?: string;
@@ -134,12 +138,14 @@ export const readForm = (
  */
 const AzitCreateDialog = ({
   auth,
+  siteName = 'Azit',
   novel,
   title,
   onDismiss,
   onLinked,
 }: AzitCreateDialogProps) => {
   const theme = useTheme();
+  const siteLabel = getTrackerLabel(siteName);
   const [draft, setDraft] = useState<AzitCreateDraft>();
   const [form, setForm] = useState<AzitCreateForm>();
   const [texts, setTexts] = useState<Texts>();
@@ -193,6 +199,7 @@ const AzitCreateDialog = ({
         draft,
         readForm(form, texts),
         candidate?.id,
+        siteName,
       );
       const name = candidate?.title ?? form.title.trim();
       showToast(
@@ -301,7 +308,7 @@ const AzitCreateDialog = ({
             typeName(candidate.type),
             candidate.status && fromAzit[candidate.status]
               ? getString('trackingScreen.search.inLibrary', {
-                  name: 'Azit',
+                  name: siteLabel,
                   status: getStatusLabel(fromAzit[candidate.status]),
                 })
               : getString('trackingScreen.search.notInLibrary'),
@@ -353,7 +360,11 @@ const AzitCreateDialog = ({
       >
         <Appbar
           mode="small"
-          title={getString('azit.create.title')}
+          title={
+            siteLabel === 'Azit'
+              ? getString('azit.create.title')
+              : getString('azit.create.titleOn', { name: siteLabel })
+          }
           handleGoBack={onDismiss}
           theme={theme}
         />

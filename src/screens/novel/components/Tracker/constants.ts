@@ -1,6 +1,7 @@
 import { ImageSourcePropType } from 'react-native';
 
 import { TrackerName, UserListStatus } from '@services/Trackers';
+import { isAzit } from '@services/Trackers/trackLinks';
 import { ScoreFormat, ScoreFormatting } from './types';
 
 export const TRACKER_ICONS: Record<TrackerName, ImageSourcePropType> = {
@@ -35,7 +36,7 @@ export const MYANIMELIST_SCORES: Record<number, string> = {
 };
 
 export const getTrackerIcon = (trackerName: TrackerName): ImageSourcePropType =>
-  TRACKER_ICONS[trackerName];
+  TRACKER_ICONS[isAzit(trackerName) ? 'Azit' : trackerName];
 
 export const getStatusLabel = (status: string): string | undefined =>
   STATUS_LABELS[status as UserListStatus];

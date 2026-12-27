@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 
 import { Dialog } from '@components';
 import { getString } from '@i18n/translations';
+import { isAzit } from '@services/Trackers/trackLinks';
 import {
   AniListScoreSelector,
   KitsuScoreSelector,
@@ -65,7 +66,7 @@ const SetTrackScoreDialogContent: React.FC<SetTrackScoreDialogContentProps> = ({
       <Dialog.Title>{getString('trackingScreen.edit.score')}</Dialog.Title>
       {tracker.name === 'Kitsu' ||
       tracker.name === 'AniList' ||
-      tracker.name === 'Azit' ? (
+      isAzit(tracker.name) ? (
         <Dialog.ScrollArea>{ScoreSelector}</Dialog.ScrollArea>
       ) : (
         <Dialog.Content>{ScoreSelector}</Dialog.Content>

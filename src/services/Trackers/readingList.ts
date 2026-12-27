@@ -6,7 +6,7 @@ import { getLibraryNovelsFromDb } from '@database/queries/LibraryQueries';
 import { getTracker } from '@hooks/persisted/useTracker';
 import { getMMKVObject, MMKVStorage, setMMKVObject } from '@utils/mmkv/mmkv';
 import type { ReadingEntry, TrackerName } from './index';
-import { getLinks, getTrackerAuths } from './trackLinks';
+import { getAzitNames, getLinks, getTrackerAuths, isAzit } from './trackLinks';
 import { linkNovel, syncNovel } from './trackSync';
 
 const CACHE_PREFIX = 'TRACK_READING_LIST_';
@@ -38,6 +38,34 @@ export const getReadingList = async (
     }
     throw error;
   }
+};
+
+/**
+ * The list a tab shows, and the tracker its ids are from. For Azit it is the
+ * main site's, else the one of the next site that can be reached.
+ */
+export const getShownList = async (
+  trackerName: TrackerName,
+  refresh = false,
+) => {
+  const names = isAzit(trackerName) ? getAzitNames() : [trackerName];
+  let outdated: { entries: ReadingEntry[]; from: TrackerName } | undefined;
+  let firstError: unknown;
+  for (const from of names) {
+    try {
+      const list = await getReadingList(from, refresh);
+      if (!list.outdated) {
+        return { ...list, from };
+      }
+      outdated ??= { entries: list.entries, from };
+    } catch (error) {
+      firstError ??= error;
+    }
+  }
+  if (outdated) {
+    return { ...outdated, outdated: true };
+  }
+  throw firstError;
 };
 
 /** Another account must not see the list of the one before it. */

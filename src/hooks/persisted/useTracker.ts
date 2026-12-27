@@ -4,8 +4,9 @@ import { myAnimeListTracker } from '@services/Trackers/myAnimeList';
 import { mangaUpdatesTracker } from '@services/Trackers/mangaUpdates';
 import { kitsuTracker } from '@services/Trackers/kitsu';
 import { azitTracker } from '@services/Trackers/azit';
+import { isAzit, withoutOffSites } from '@services/Trackers/trackLinks';
 import { useMMKVObject, useMMKVString } from 'react-native-mmkv';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import {
   migrateTrackerAuth,
   OLD_TRACKER_KEY,
@@ -21,7 +22,7 @@ export type TrackerMetadata = {
   auth: AuthenticationResult<any>;
 };
 
-const trackers: Record<TrackerName, Tracker> = {
+const trackers: Partial<Record<TrackerName, Tracker>> = {
   AniList: aniListTracker,
   MyAnimeList: myAnimeListTracker,
   MangaUpdates: mangaUpdatesTracker,
@@ -30,7 +31,8 @@ const trackers: Record<TrackerName, Tracker> = {
 };
 
 export const getTracker = (name: TrackerName) => {
-  return trackers[name];
+  // Azit: every linked site is the same tracker with its own login.
+  return trackers[isAzit(name) ? 'Azit' : name]!;
 };
 
 export function useTracker() {
@@ -38,6 +40,11 @@ export function useTracker() {
     useMMKVObject<TrackerMetadata>(OLD_TRACKER_KEY);
   const [authenticatedTrackers, setAuthenticatedTrackers] =
     useMMKVObject<Partial<Record<TrackerName, TrackerMetadata>>>(TRACKERS);
+  // Azit: a site turned off is not used, but its login stays.
+  const usedTrackers = useMemo(
+    () => withoutOffSites(authenticatedTrackers ?? {}),
+    [authenticatedTrackers],
+  );
   const [activeTrackerName, setActiveTrackerName] =
     useMMKVString(ACTIVE_TRACKER);
   const [migrationCompleted, setMigrationCompleted] = useMMKVString(
@@ -71,11 +78,10 @@ export function useTracker() {
     setMigrationCompleted,
   ]);
 
-  const tracker =
-    activeTrackerName &&
-    authenticatedTrackers?.[activeTrackerName as TrackerName]
-      ? authenticatedTrackers[activeTrackerName as TrackerName]
-      : undefined;
+  const tracker = activeTrackerName
+    ? (usedTrackers[activeTrackerName as TrackerName] ??
+      Object.values(usedTrackers)[0])
+    : undefined;
 
   const setTracker = (name: TrackerName, auth: AuthenticationResult<any>) => {
     const updated: Partial<Record<TrackerName, TrackerMetadata>> = {
@@ -127,24 +133,22 @@ export function useTracker() {
   };
 
   const getTrackerAuth = (name: TrackerName): TrackerMetadata | undefined => {
-    return authenticatedTrackers?.[name];
+    return usedTrackers[name];
   };
 
   const isTrackerAuthenticated = (name: TrackerName): boolean => {
-    return !!authenticatedTrackers?.[name];
+    return !!usedTrackers[name];
   };
 
   const getAuthenticatedTrackers = (): TrackerMetadata[] => {
-    return authenticatedTrackers ? Object.values(authenticatedTrackers) : [];
+    return Object.values(usedTrackers) as TrackerMetadata[];
   };
 
   return {
     tracker,
     setTracker,
     removeTracker,
-    authenticatedTrackers: (authenticatedTrackers || {}) as Partial<
-      Record<TrackerName, TrackerMetadata>
-    >,
+    authenticatedTrackers: usedTrackers,
     activeTrackerName,
     setActiveTracker,
     getTrackerAuth,

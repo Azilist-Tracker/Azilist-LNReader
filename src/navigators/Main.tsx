@@ -38,6 +38,7 @@ import { useMMKVBoolean } from 'react-native-mmkv';
 import OnboardingScreen from '@screens/onboarding/OnboardingScreen';
 import { backgroundTasks } from '@services/backgroundTasks';
 import { deletePendingChapters } from '@services/readChapters';
+import { completeSites } from '@services/Trackers/azitSites';
 import { flushAllWaiting } from '@services/Trackers/trackSync';
 import ReaderStack from './ReaderStack';
 import ShareIntentHandler, {
@@ -108,6 +109,7 @@ const MainNavigator = () => {
       }
     }, RETRY_WAITING_MS);
     catchUp();
+    void completeSites();
     void deletePendingChapters();
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') {

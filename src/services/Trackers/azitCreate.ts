@@ -23,8 +23,14 @@ import {
   callAzit,
   toLink,
 } from './azit';
-import type { TrackerName, UserListStatus } from './index';
-import { getLinks, getTrackerAuths, saveLink } from './trackLinks';
+import type { AzitName, TrackerName, UserListStatus } from './index';
+import {
+  getAniListId,
+  getLinks,
+  getTrackerAuths,
+  isAzit,
+  saveLink,
+} from './trackLinks';
 import { getLastReadNumber, getNovelPage } from './trackSync';
 
 export type AzitNovelType = 'novel' | 'light_novel' | 'web_novel';
@@ -172,7 +178,7 @@ const getEntry = async (
   >
 > => {
   const links = getLinks({ novelId: novel.id })
-    .filter(({ trackerName }) => trackerName !== 'Azit')
+    .filter(({ trackerName }) => !isAzit(trackerName))
     .sort(
       (a, b) =>
         Number(b.trackerName === 'AniList') -
@@ -237,9 +243,6 @@ export const prepareCreation = async (
 ): Promise<AzitCreateDraft> => {
   const { novelUrl, siteName } = getNovelPage(novel);
   const html = novelUrl ? await fetchText(novelUrl).catch(() => '') : '';
-  const aniListId = Number(
-    getLinks({ novelId: novel.id, trackerName: 'AniList' })[0]?.link.id,
-  );
   const releaseStatus = releaseStatuses[novel.status ?? ''];
   const entry = await getEntry(novel);
   const lastChapter = Math.max(
@@ -257,7 +260,7 @@ export const prepareCreation = async (
     title: title !== novel.name ? title : undefined,
     fallback_title: novel.name,
     source_html: html.slice(0, MAX_PAGE_LENGTH),
-    anilist_id: aniListId || undefined,
+    anilist_id: getAniListId(novel.id),
     known: {
       description: novel.summary?.slice(0, 20_000) || undefined,
       authors,
@@ -411,6 +414,7 @@ export const createInAzit = async (
   draft: AzitCreateDraft,
   form: AzitCreateForm,
   mediaId?: number,
+  siteName: AzitName = 'Azit',
 ): Promise<{ created: boolean; hasCover: boolean }> => {
   // A title of Azit keeps its own cover: only one that has none gets this one.
   const linked = [draft.existing, ...draft.similar].find(
@@ -454,6 +458,6 @@ export const createInAzit = async (
           }),
     },
   );
-  saveLink(novel.id, 'Azit', toLink(entry, auth));
+  saveLink(novel.id, siteName, toLink(entry, auth));
   return { created: !!entry.created, hasCover: !!entry.cover_url };
 };

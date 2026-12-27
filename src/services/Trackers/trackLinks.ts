@@ -5,13 +5,18 @@
 import { getMMKVObject, MMKVStorage, setMMKVObject } from '@utils/mmkv/mmkv';
 import type {
   AuthenticationResult,
+  AzitName,
   SearchResult,
   TrackerName,
   UserListEntry,
 } from './index';
 
 export const TRACKED_NOVEL_PREFIX = 'TRACKED_NOVEL_PREFIX';
-const TRACKERS_KEY = 'TRACKERS';
+export const TRACKERS_KEY = 'TRACKERS';
+
+/** Any of the linked Azit sites. */
+export const isAzit = (name: string): name is AzitName =>
+  name === 'Azit' || name.startsWith('Azit-');
 
 export type TrackLink = SearchResult & UserListEntry;
 
@@ -35,7 +40,9 @@ export const saveLink = (
 export const removeLink = (novelId: number, trackerName: TrackerName) =>
   MMKVStorage.remove(getLinkKey(novelId, trackerName));
 
-const LINK_KEY = new RegExp(`^${TRACKED_NOVEL_PREFIX}_(\\d+)_([A-Za-z]+)$`);
+const LINK_KEY = new RegExp(
+  `^${TRACKED_NOVEL_PREFIX}_(\\d+)_([A-Za-z]+|Azit-[\\w.-]+)$`,
+);
 
 /** Every link of a novel, or of a tracker, or all of them. */
 export const getLinks = ({
@@ -62,17 +69,39 @@ export const getLinks = ({
     return link ? [{ novelId: id, trackerName: name, link }] : [];
   });
 
-/** The logins, whatever screen asks for them. */
+type Logins = Partial<Record<TrackerName, { auth: AuthenticationResult<any> }>>;
+
+/** The logins without the Azit sites that are turned off. */
+export const withoutOffSites = <T extends Logins>(trackers: T): T =>
+  Object.fromEntries(
+    Object.entries(trackers).filter(([, tracker]) => !tracker?.auth?.meta?.off),
+  ) as T;
+
+/** The logins in use, whatever screen asks for them. */
 export const getTrackerAuths = (): Partial<
   Record<TrackerName, AuthenticationResult<any>>
-> => {
-  const trackers =
-    getMMKVObject<
-      Partial<Record<TrackerName, { auth: AuthenticationResult<any> }>>
-    >(TRACKERS_KEY) ?? {};
-  return Object.fromEntries(
-    Object.entries(trackers).map(([name, tracker]) => [name, tracker.auth]),
+> =>
+  Object.fromEntries(
+    Object.entries(
+      withoutOffSites(getMMKVObject<Logins>(TRACKERS_KEY) ?? {}),
+    ).map(([name, tracker]) => [name, tracker!.auth]),
   );
+
+/** The Azit sites in use, in the user's order: the first one is the main site. */
+export const getAzitNames = (): AzitName[] =>
+  Object.keys(getTrackerAuths()).filter(isAzit);
+
+/**
+ * The AniList title a novel is linked to, or the one an Azit site says it is:
+ * it finds the same title on another site, whose own ids are different.
+ */
+export const getAniListId = (novelId: number): number | undefined => {
+  const links = getLinks({ novelId });
+  const id = Number(
+    links.find(({ trackerName }) => trackerName === 'AniList')?.link.id ??
+      links.find(({ link }) => link.anilistId)?.link.anilistId,
+  );
+  return Number.isInteger(id) && id > 0 ? id : undefined;
 };
 
 /** Carries the links of a novel over to another one (source migration). */
@@ -93,7 +122,7 @@ const booleanSetting = (key: string, initial: boolean) => ({
 });
 
 export const trackSettings = {
-  /** Reading a novel Azit already has links it. */
+  /** Reading a novel an Azit site already has links it there. */
   autoLinkAzit: booleanSetting('AZIT_AUTO_LINK', true),
   /** Opening a novel marks the chapters read elsewhere. */
   syncFromTrackers: booleanSetting('TRACK_SYNC_FROM_TRACKERS', true),

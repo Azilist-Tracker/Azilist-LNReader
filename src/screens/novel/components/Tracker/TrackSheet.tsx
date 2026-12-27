@@ -19,6 +19,8 @@ import type {
   UserListEntry,
   UserListStatus,
 } from '@services/Trackers';
+import { getAzitSites, getTrackerLabel } from '@services/Trackers/azitSites';
+import { isAzit } from '@services/Trackers/trackLinks';
 import { refreshLink } from '@services/Trackers/trackSync';
 import { getErrorMessage } from '@utils/error';
 import * as WebBrowser from 'expo-web-browser';
@@ -50,7 +52,7 @@ const VALUE_TITLES = {
 const showTrackerError = (name: TrackerName, error: unknown) =>
   showToast(
     getString('trackingScreen.updateFailed', {
-      name,
+      name: getTrackerLabel(name),
       error: getErrorMessage(error),
     }),
   );
@@ -226,7 +228,9 @@ const TrackSheet: React.FC<TrackSheetProps> = ({
       refreshLink(novel.id, trackerName).then(
         () =>
           showToast(
-            getString('trackingScreen.edit.refreshed', { name: trackerName }),
+            getString('trackingScreen.edit.refreshed', {
+              name: getTrackerLabel(trackerName),
+            }),
           ),
         error => showTrackerError(trackerName, error),
       );
@@ -250,12 +254,17 @@ const TrackSheet: React.FC<TrackSheetProps> = ({
     // Azit's card has a third row (volumes and dates).
     const totalHeight = authenticatedTrackers.reduce(
       (height, { name }) =>
-        height + (!isTrackedOn(name) ? 90 : name === 'Azit' ? 210 : 150),
+        height + (!isTrackedOn(name) ? 90 : isAzit(name) ? 210 : 150),
       50,
     );
 
     return [Math.min(totalHeight, 600)]; // Cap at 600px
   }, [authenticatedTrackers, isTrackedOn]);
+  const azitSites = getAzitSites();
+  const getSiteLabel = (name: TrackerName) =>
+    azitSites.length > 1
+      ? azitSites.find(site => site.name === name)?.label
+      : undefined;
   const activeTrackedNovel = activeTracker
     ? getTrackedNovel(activeTracker.name)
     : undefined;
@@ -283,6 +292,7 @@ const TrackSheet: React.FC<TrackSheetProps> = ({
                 {!trackedNovel ? (
                   <AddTrackingCard
                     icon={trackerIcon}
+                    siteLabel={getSiteLabel(tracker.name)}
                     onPress={() => handleSetSearchTrackDialog(tracker)}
                   />
                 ) : (
@@ -292,12 +302,13 @@ const TrackSheet: React.FC<TrackSheetProps> = ({
                     onOpen={getOpenEntry(tracker, trackedNovel.id)}
                     onChangeTitle={() => handleSetSearchTrackDialog(tracker)}
                     onSetValue={
-                      tracker.name === 'Azit'
+                      isAzit(tracker.name)
                         ? field => handleSetValueDialog(tracker, field)
                         : undefined
                     }
                     tracker={tracker}
                     icon={trackerIcon}
+                    siteLabel={getSiteLabel(tracker.name)}
                     trackItem={trackedNovel}
                     onSetStatus={() => handleSetStatusDialog(tracker)}
                     onSetChapters={() => handleSetChaptersDialog(tracker)}
@@ -366,7 +377,7 @@ const TrackSheet: React.FC<TrackSheetProps> = ({
                 ) : null}
                 {removeDialog ? (
                   <RemoveTrackDialog
-                    trackerName={activeTracker.name}
+                    trackerName={getTrackerLabel(activeTracker.name)}
                     title={activeTrackedNovel.title}
                     canRemoveRemote={
                       !!getTracker(activeTracker.name).removeEntry

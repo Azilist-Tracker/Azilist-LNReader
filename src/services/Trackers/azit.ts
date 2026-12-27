@@ -20,6 +20,14 @@ export type AzitAuthMeta = {
   server: string;
   /** Scores are 0-100 in Azit: shown like AniList's 10-point decimal format. */
   scoreFormat: 'POINT_10_DECIMAL';
+  /** The site's own id, the same at every address. Older sites don't give it. */
+  instanceId?: string;
+  /** The account the token belongs to. */
+  username?: string;
+  /** The name the user gave the site, instead of its address. */
+  label?: string;
+  /** Turned off: nothing is sent to it nor read from it. */
+  off?: boolean;
 };
 export type AzitAuth = AuthenticationResult<AzitAuthMeta>;
 
@@ -116,6 +124,22 @@ export async function callAzit<T>(
   }
 }
 
+/** What a site says of a token. */
+export const whoAmI = async (auth: Pick<AzitAuth, 'accessToken' | 'meta'>) => {
+  const me = await callAzit<{
+    ok?: boolean;
+    username?: string | null;
+    instance_id?: string | null;
+  }>(auth, 'GET', '/api/devices/me');
+  if (!me?.ok) {
+    throw new Error(getString('azit.errors.token'));
+  }
+  return {
+    ...(me.instance_id ? { instanceId: String(me.instance_id) } : {}),
+    ...(me.username ? { username: me.username } : {}),
+  };
+};
+
 /** "Test connection": the address and the token, before saving them. */
 export async function authenticateWithCredentials(
   server: string,
@@ -131,12 +155,9 @@ export async function authenticateWithCredentials(
   if (!auth.meta.server) {
     throw new Error(getString('azit.errors.noServer'));
   }
-  const me = await callAzit<{ ok?: boolean }>(auth, 'GET', '/api/devices/me');
-  if (!me?.ok) {
-    throw new Error(getString('azit.errors.token'));
-  }
+  const meta = { ...auth.meta, ...(await whoAmI(auth)) };
   // A device token does not expire: it works until it is revoked in Azit.
-  return { ...auth, expiresAt: new Date(Date.UTC(2999, 0, 1)) };
+  return { ...auth, meta, expiresAt: new Date(Date.UTC(2999, 0, 1)) };
 }
 
 export type AzitEntry = {
@@ -152,6 +173,7 @@ export type AzitEntry = {
   cover_url: string | null;
   started_on: string | null;
   finished_on: string | null;
+  anilist_id?: number | null;
 };
 
 /** An Azit entry as a link of the app. */
@@ -169,6 +191,7 @@ export const toLink = (
   totalChapters: entry.total ?? undefined,
   startedOn: entry.started_on,
   finishedOn: entry.finished_on,
+  anilistId: entry.anilist_id ?? undefined,
 });
 
 /** Everything Azit can find a title by. */

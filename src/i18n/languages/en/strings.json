@@ -1002,7 +1002,8 @@
       "none": "Everything you are reading on %{name} is in your library",
       "progress": "Chapter %{chapter} read",
       "hint": "Add %{title} to your library: it will be linked to %{name}",
-      "outdated": "%{name} can't be reached: this is the list of the last time"
+      "outdated": "%{name} can't be reached: this is the list of the last time",
+      "otherSite": "%{name} can't be reached: this is the list of %{other}"
     }
   },
   "updates": "Updates",
@@ -1238,6 +1239,30 @@
       "paused": "Tracking from devices is paused in Azit (Settings → Devices)",
       "http": "HTTP error %{status}"
     },
+    "sites": {
+      "title": "Azit sites",
+      "count": "%{count} sites: %{names}",
+      "allOff": "Turned off",
+      "main": "Main site",
+      "off": "Off",
+      "info": "Chapters you read go to every site that is on. What the app shows from Azit comes from the main site, the first one that is on.",
+      "add": "Link another Azit site",
+      "use": "Use %{name}",
+      "twice": "This Azit site is already linked: %{name}",
+      "another": "Another Azit site answers at this address. Link it as a new one instead.",
+      "name": "Name",
+      "nameHint": "Leave it empty to show the address",
+      "rename": "Rename",
+      "test": "Test the connection",
+      "works": "%{name} works",
+      "worksAs": "%{name} works, linked to the account %{user}",
+      "change": "Change the address or the token",
+      "keepToken": "New device token (empty: keep this one)",
+      "up": "Move up",
+      "down": "Move down",
+      "disconnect": "Disconnect",
+      "disconnectMessage": "Nothing more is sent to %{name}, and nothing changes there. Your novels find their titles again if you link it back."
+    },
     "autoLink": "Link novels already in Azit by themselves",
     "autoLinkDescription": "Opening or reading a novel your Azit has links it. Nothing is created",
     "link": {
@@ -1258,6 +1283,7 @@
     "create": {
       "searchResult": "Create in Azit: %{name}",
       "title": "Create in Azit",
+      "titleOn": "Create in %{name}",
       "from": "From %{name}",
       "reading": "Reading the page…",
       "failed": "Could not prepare the title: %{error}",

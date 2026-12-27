@@ -57,6 +57,33 @@ The APK is `android/app/build/outputs/apk/release/app-release.apk`, one file for
 The token is kept in the app's storage, like the logins of the other trackers. It does not expire: revoke it in Azit
 to log the phone out.
 
+## Several Azit sites
+
+Once a site is linked, **Azit Tracker** in Settings → Tracking opens the **Azit sites** screen. **Link another Azit
+site** asks for the same two things, an address and a token of that site. There is no limit. Tap a site to:
+
+- **test** it: the account its token belongs to, or why it does not work;
+- **rename** it (its address is shown until then);
+- **change its address or its token** (a new address can keep the token);
+- **move** it up or down;
+- **disconnect** it. Its novels keep their links, and find them again if the same site is linked back.
+
+The switch turns a site off: nothing is sent to it nor read from it, and its login stays.
+
+- **Chapters read go to every site that is on** and has the novel. Each one has its own link, its own title id and its
+  own waiting updates: a site that is down or slow holds none of the others back, and errors say which site.
+- **The main site** is the first one that is on. Opening a novel marks the chapters read on it, and **Add from reading
+  list** shows its list. When it can't be reached, or does not have the novel, the next one is used.
+- **Linking a novel**: the tracking sheet has a card for each site. Once a novel is linked on one, the others look for
+  it by themselves if they have it in their library, by the AniList id one site knows first. That title also comes
+  first in the search. **Create in Azit** creates on the site of the card, after its own preview.
+- **A change made by hand on a card** (status, score, dates...) stays on that card's site, like for any other tracker.
+- **The same site can't be linked twice**, whatever its address (home IP, domain...): `GET /api/devices/me` gives the
+  site's own id (`instance_id`). An Azit too old to give it is compared by address, and asked again when the app
+  starts. If two linked addresses turn out to be one site, the second is turned off.
+
+With one site, everything else looks as if there could only be one.
+
 **Novels only.** Every request says it comes from LNReader (`X-Azit-App: lnreader`), and Azit then keeps it to novels,
 light novels and web novels. Komikku is kept to manga and comics, so the two apps never change each other's titles.
 
@@ -190,6 +217,13 @@ and your trackers, Azit Tracker: linking novels):
 
 ## Extending
 
+- **The Azit sites**: `azitSites.ts`. Each one is a tracker of its own: the first one linked is named `Azit`, as before
+  there could be several, and the next ones `Azit-<instance_id>`. So the links
+  (`TRACKED_NOVEL_PREFIX_<novel>_<tracker>`), the waiting list and the reading lists are kept per site without any
+  change to what was stored, and older backups still restore. The order of the keys in `TRACKERS` is the user's order.
+  A name is never given to another site (`AZIT_PAST_SITES` remembers those disconnected). Use `isAzit(name)` instead
+  of comparing with `'Azit'`, `getAzitNames()` for the sites that are on (main first), and `getTrackerLabel(name)` for
+  what is shown.
 - **Azit's API**: `src/services/Trackers/azit.ts`; the creation: `azitCreate.ts`. The server side is
   `app/routers/tracking.py` in Azit's backend.
 - **What is sent when**, the waiting list, the sync: `trackSync.ts`, for every tracker. The links and the tracking
@@ -221,6 +255,7 @@ Every change compared with LNReader, by area.
   a reading list), sync of chapters, status, score, volumes and dates, refresh, remove, open in Azit.
 - **Create in Azit** with an editable form, the titles Azit already has offered first, and the cover uploaded as a file.
 - **Link the library now** and **Migrate from AniList**, in the background, with the result of the last run.
+- **Several Azit sites** at once, each with its own account, links and waiting updates.
 - **Novels only**: LNReader and Komikku never touch each other's titles.
 
 ### Every tracker
