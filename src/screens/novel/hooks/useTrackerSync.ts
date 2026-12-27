@@ -1,6 +1,7 @@
 import { useCallback, useEffect } from 'react';
 import type { NovelInfo } from '@database/types';
 import { getString } from '@i18n/translations';
+import { getTrackerLabel } from '@services/Trackers/azitSites';
 import { showToast } from '@utils/showToast';
 
 // Loaded once the page is up: they bring every tracker with them.
@@ -32,7 +33,7 @@ export const useTrackerSync = (
         showToast(
           getString('trackingScreen.linkedTo', {
             title: added.entry.title,
-            name: added.trackerName,
+            name: getTrackerLabel(added.trackerName),
           }),
         );
       }
