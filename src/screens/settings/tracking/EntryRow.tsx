@@ -10,6 +10,7 @@ interface EntryRowProps {
   onPress?: () => void;
 }
 
+/** A title and its cover, as the lists of the tracking screens show it. */
 const EntryRow = ({
   title,
   description,

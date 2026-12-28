@@ -9,25 +9,19 @@ import { useMMKVListener } from 'react-native-mmkv';
 import { Provider } from 'react-native-paper';
 
 import { getTracker, useTheme, useTracker } from '@hooks/persisted';
-import {
-  Appbar,
-  ConfirmationDialog,
-  List,
-  SafeAreaView,
-  SwitchItem,
-} from '@components';
+import { Appbar, ConfirmationDialog, List, SafeAreaView } from '@components';
 import { TrackerSettingsScreenProps } from '@navigators/types';
 import { getString } from '@i18n/translations';
 import TrackerLoginDialog from './components/TrackerLoginDialog';
 import { authenticateWithCredentials as mangaUpdatesAuth } from '@services/Trackers/mangaUpdates';
 import { authenticateWithCredentials as kitsuAuth } from '@services/Trackers/kitsu';
-import { addSite, getAzitSites } from '@services/Trackers/azitSites';
-import { getLinks, trackSettings } from '@services/Trackers/trackLinks';
+import { getAzitSites } from '@services/Trackers/azitSites';
+import { getLinks } from '@services/Trackers/trackLinks';
 import { forgetReadingList } from '@services/Trackers/readingList';
-import { getWaiting } from '@services/Trackers/trackSync';
 import type { TrackerName } from '@services/Trackers';
-import { backgroundTasks } from '@services/backgroundTasks';
+import AzitLoginDialog from './tracking/AzitLoginDialog';
 import AzitSettings from './tracking/AzitSettings';
+import TrackingSettings from './tracking/TrackingSettings';
 import { showToast } from '@utils/showToast';
 
 const TrackerLogo = ({ source }: { source: ImageSourcePropType }) => (
@@ -56,19 +50,10 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
     getTrackerAuth,
     getAuthenticatedTrackers,
   } = useTracker();
-  const [syncFromTrackers, setSyncFromTrackers] = useState(
-    trackSettings.syncFromTrackers.get,
-  );
-  const [updateOnMarkRead, setUpdateOnMarkRead] = useState(
-    trackSettings.updateOnMarkRead.get,
-  );
-  const [waitingCount, setWaitingCount] = useState(() => getWaiting().length);
   const [azitSites, setAzitSites] = useState(getAzitSites);
   const isAzitUsed = azitSites.some(site => site.isOn);
-  useMMKVListener(() => {
-    setWaitingCount(getWaiting().length);
-    setAzitSites(getAzitSites());
-  });
+  useMMKVListener(() => setAzitSites(getAzitSites()));
+  const [addingAzitSite, setAddingAzitSite] = useState(false);
 
   // Tracker Modal for logout confirmation
   const [logoutTrackerName, setLogoutTrackerName] = useState<string>('');
@@ -84,9 +69,9 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
 
   // Credential-based Login Dialog (MangaUpdates, Kitsu)
   const [credentialLoginTracker, setCredentialLoginTracker] = useState<
-    'MangaUpdates' | 'Kitsu' | 'Azit' | null
+    'MangaUpdates' | 'Kitsu' | null
   >(null);
-  const showCredentialLogin = (tracker: 'MangaUpdates' | 'Kitsu' | 'Azit') =>
+  const showCredentialLogin = (tracker: 'MangaUpdates' | 'Kitsu') =>
     setCredentialLoginTracker(tracker);
   const hideCredentialLogin = () => setCredentialLoginTracker(null);
 
@@ -101,17 +86,6 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
         auth = await mangaUpdatesAuth(username, password);
       } else if (credentialLoginTracker === 'Kitsu') {
         auth = await kitsuAuth(username, password);
-      } else if (credentialLoginTracker === 'Azit') {
-        // The site's address and a device token (Azilist -> Settings -> Devices, type LNReader).
-        const site = await addSite(username, password);
-        hideCredentialLogin();
-        showToast(getString('trackingScreen.loggedIn', { name: 'Azilist' }));
-        // The novels Azilist already has link themselves, in the background.
-        backgroundTasks.enqueue({
-          name: 'LINK_AZIT',
-          data: { fromAniList: false, unlinkAniList: false, site },
-        });
-        return;
       } else {
         throw new Error('Unknown tracker');
       }
@@ -228,76 +202,13 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
                 if (azitSites.length) {
                   navigation.navigate('AzitSites');
                 } else {
-                  showCredentialLogin('Azit');
+                  setAddingAzitSite(true);
                 }
               }}
               theme={theme}
             />
             {getAuthenticatedTrackers().length ? (
-              <>
-                <List.SubHeader divided theme={theme}>
-                  {getString('trackingScreen.progress')}
-                </List.SubHeader>
-                <SwitchItem
-                  label={getString('trackingScreen.updateOnMarkRead')}
-                  description={getString(
-                    'trackingScreen.updateOnMarkReadDescription',
-                  )}
-                  value={updateOnMarkRead}
-                  theme={theme}
-                  onPress={() => {
-                    trackSettings.updateOnMarkRead.set(!updateOnMarkRead);
-                    setUpdateOnMarkRead(!updateOnMarkRead);
-                  }}
-                />
-                <SwitchItem
-                  label={getString('trackingScreen.syncFromTrackers')}
-                  description={getString(
-                    'trackingScreen.syncFromTrackersDescription',
-                  )}
-                  value={syncFromTrackers}
-                  theme={theme}
-                  onPress={() => {
-                    trackSettings.syncFromTrackers.set(!syncFromTrackers);
-                    setSyncFromTrackers(!syncFromTrackers);
-                  }}
-                />
-                <List.SubHeader divided theme={theme}>
-                  {getString('trackingScreen.waiting.group')}
-                </List.SubHeader>
-                <List.Item
-                  icon="cloud-upload-outline"
-                  title={getString('trackingScreen.waiting.title')}
-                  description={
-                    waitingCount
-                      ? getString('trackingScreen.waiting.count', {
-                          count: waitingCount,
-                        })
-                      : getString('trackingScreen.waiting.description')
-                  }
-                  onPress={() => navigation.navigate('WaitingUpdates')}
-                  theme={theme}
-                />
-                <List.SubHeader divided theme={theme}>
-                  {getString('trackingScreen.library')}
-                </List.SubHeader>
-                <List.Item
-                  icon="link-variant-off"
-                  title={getString('trackingScreen.unlinked.title')}
-                  description={getString('trackingScreen.unlinked.description')}
-                  onPress={() => navigation.navigate('TrackerUnlinked')}
-                  theme={theme}
-                />
-                <List.Item
-                  icon="playlist-plus"
-                  title={getString('trackingScreen.readingList.title')}
-                  description={getString(
-                    'trackingScreen.readingList.description',
-                  )}
-                  onPress={() => navigation.navigate('ReadingList')}
-                  theme={theme}
-                />
-              </>
+              <TrackingSettings theme={theme} navigation={navigation} />
             ) : null}
             {isAzitUsed ? (
               <AzitSettings
@@ -388,17 +299,12 @@ const TrackerScreen = ({ navigation }: TrackerSettingsScreenProps) => {
             onDismiss={hideCredentialLogin}
             onSubmit={handleCredentialLogin}
             usernameLabel={
-              credentialLoginTracker === 'Kitsu'
-                ? 'Email'
-                : credentialLoginTracker === 'Azit'
-                  ? getString('azit.serverLabel')
-                  : 'Username'
+              credentialLoginTracker === 'Kitsu' ? 'Email' : 'Username'
             }
-            passwordLabel={
-              credentialLoginTracker === 'Azit'
-                ? getString('azit.tokenLabel')
-                : 'Password'
-            }
+          />
+          <AzitLoginDialog
+            visible={addingAzitSite}
+            onClose={() => setAddingAzitSite(false)}
           />
         </ScrollView>
       </Provider>
