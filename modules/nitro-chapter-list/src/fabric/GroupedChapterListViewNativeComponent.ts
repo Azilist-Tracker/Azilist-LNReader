@@ -25,7 +25,7 @@ export interface NativeProps extends ViewProps {
     deleteA11yLabel: string;
     downloadingA11yLabel: string;
   }>;
-  downloadingIds?: readonly string[];
+  downloadingIds?: ReadonlyArray<string>;
   refreshEnabled?: CodegenTypes.WithDefault<boolean, false>;
   onRefresh?: CodegenTypes.DirectEventHandler<Readonly<{}>>;
   onRowPress?: CodegenTypes.DirectEventHandler<GroupedRowEvent>;

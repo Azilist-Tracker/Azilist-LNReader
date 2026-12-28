@@ -52,9 +52,9 @@ export type ChapterRowFormat = Readonly<{
   sameDay: string;
   lastDay: string;
   nextDay: string;
-  lastWeek: readonly string[];
-  nextWeek: readonly string[];
-  monthsShort: readonly string[];
+  lastWeek: ReadonlyArray<string>;
+  nextWeek: ReadonlyArray<string>;
+  monthsShort: ReadonlyArray<string>;
 }>;
 
 /** Shaped like ScrollView's scroll event so Reanimated can handle it. */
@@ -114,7 +114,7 @@ export interface NativeProps extends ViewProps {
    * Every scroll event reaches the JS thread, even when Reanimated handles it.
    */
   scrollEventMaxOffset?: CodegenTypes.WithDefault<CodegenTypes.Float, -1>;
-  scrollEventThresholds?: readonly CodegenTypes.Float[];
+  scrollEventThresholds?: ReadonlyArray<CodegenTypes.Float>;
   onScroll?: CodegenTypes.DirectEventHandler<ChapterListScrollEvent>;
   onChapterPress?: CodegenTypes.DirectEventHandler<ChapterIdEvent>;
   onChapterLongPress?: CodegenTypes.DirectEventHandler<ChapterIdEvent>;
