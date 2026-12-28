@@ -101,7 +101,8 @@ names, and reads its state into the app. A title that is not in your library the
   linked to AniList only. You can choose to unlink AniList afterwards, for those that got linked. That only removes the
   link in this app: nothing changes on AniList.
 - **By hand**: the novel's tracking button → **Add tracking**. The search looks through Azilist's novels and shows their
-  covers, and says which ones are in your Azilist library and their status. Picking one links to it, and adds it to your Azilist library if it was not there.
+  covers, and says which ones are in your Azilist library and their status. Picking one links to it, and adds it to your Azilist
+  library if it was not there.
 - **To another title**: tap the title on the card and search again. What still waited to be sent for the old title is
   dropped.
 - **Create in Azilist**: always the last search result, for a title Azilist doesn't have (next section).
@@ -217,18 +218,23 @@ and your trackers, Azilist: linking novels):
 
 ## Extending
 
-- **The Azilist sites**: `azitSites.ts`. Each one is a tracker of its own: the first one linked is named `Azilist`, as before
-  there could be several, and the next ones `Azilist-<instance_id>`. So the links
+- **The Azilist sites**: `azitSites.ts`. Each one is a tracker of its own: the first one linked is named `Azit`, as before
+  there could be several, and the next ones `Azit-<instance_id>`: the stored names keep the project's first name, so that
+  nothing saved is lost, and only the shown texts say Azilist. So the links
   (`TRACKED_NOVEL_PREFIX_<novel>_<tracker>`), the waiting list and the reading lists are kept per site without any
   change to what was stored, and older backups still restore. The order of the keys in `TRACKERS` is the user's order.
   A name is never given to another site (`AZIT_PAST_SITES` remembers those disconnected). Use `isAzit(name)` instead
-  of comparing with `'Azilist'`, `getAzitNames()` for the sites that are on (main first), and `getTrackerLabel(name)` for
+  of comparing with `'Azit'`, `getAzitNames()` for the sites that are on (main first), and `getTrackerLabel(name)` for
   what is shown.
-- **Azilist's API**: `src/services/Trackers/azit.ts`; the creation: `azitCreate.ts`. The server side is
+- **Azilist's API**: `src/services/Trackers/azit.ts`; the creation: `azitCreate.ts`, and its cover: `azitCover.ts`. The server side is
   `app/routers/tracking.py` in Azilist's backend.
-- **What is sent when**, the waiting list, the sync: `trackSync.ts`, for every tracker. The links and the tracking
-  settings, kept in MMKV: `trackLinks.ts`. Linking the library: `linkLibrary.ts` (background task `LINK_AZIT`). Reading
-  lists: `readingList.ts`. All in `src/services/Trackers/`.
+- **What is sent when**, for every tracker: `trackSync.ts` is the way in (a chapter read, chapters marked by hand, an edit
+  on the card, a novel opened) and exports what the screens use. Behind it: `sendUpdates.ts` sends, `waitingUpdates.ts`
+  keeps what could not be sent, `novelLinks.ts` links, refreshes and unlinks a novel, `chapterProgress.ts` compares the
+  chapters read here and there, `entryStatus.ts` picks the status, `novelPage.ts` finds the novel's page.
+- **The links and the tracking settings**, kept in MMKV: `trackLinks.ts`. Linking the library: `linkLibrary.ts`
+  (background task `LINK_AZIT`). Reading lists: `readingList.ts`. All in `src/services/Trackers/`. What starts with the
+  app, and the retry every minute: `src/hooks/common/useTrackingCatchUp.ts`.
 - **A new tracker feature** is an optional function of `Tracker` in `src/services/Trackers/index.ts` (`linkEntry`,
   `updateMany`, `removeEntry`, `getReadingList`, `getEntryUrl`): the screens show it for the trackers that have it.
 - **After a chapter is read** (deletions, downloads ahead, chapters marked by hand): `src/services/readChapters.ts`,
@@ -239,8 +245,11 @@ and your trackers, Azilist: linking novels):
 - **The rows of the chapter list** (missing chapters, editions, faded chapters): `modules/nitro-chapter-list/`, drawn in
   Kotlin on Android; what they show is worked out in `src/components/NativeChapterList/chapterListSync.ts`.
 - **Migration**: `src/services/migrate/carryOver.ts` and `migrateNovel.ts`.
-- **Screens**: `src/screens/novel/components/Tracker/` (the card, the creation form), `src/screens/settings/tracking/`,
-  `src/screens/settings/components/DownloadSettings.tsx`, `src/screens/novel/components/ChapterEditionDialog.tsx`.
+- **Screens**: `src/screens/novel/components/Tracker/` (the card; the creation form is `AzitCreateDialog.tsx` and `azitCreate/`), `src/screens/settings/tracking/`,
+  `src/screens/settings/components/DownloadSettings.tsx`, `src/screens/novel/components/ChapterEditionDialog.tsx`,
+  `src/screens/novel/components/ChapterFilterGroups.tsx`.
+- **The fork's version**, shown in About: `src/utils/azilistVersion.ts`, and `versionNameSuffix` in
+  `plugins/android/android-build-types.gradle`.
 - **Texts**: `src/i18n/languages/en/strings.json`, then `pnpm run generate:string-types`.
 - **Tests** are next to the code, in `__tests__`: `pnpm test`, or `pnpm test src/services/Trackers` for the trackers.
 - **Expo's `fetch` refuses React Native's `{ uri, name, type }` files** in a form: give it `bytes`, as `uploadCover` does.
