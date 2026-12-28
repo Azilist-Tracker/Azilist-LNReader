@@ -10,6 +10,8 @@ import { isAzit } from '@services/Trackers/trackLinks';
 import {
   getAniListScoreFormatting,
   getKitsuScoreFormatting,
+  VALUE_FIELD_LABELS,
+  VALUE_FIELDS,
 } from './constants';
 import { AddTrackingCardProps, TrackedItemCardProps } from './types';
 
@@ -41,12 +43,6 @@ export const AddTrackingCard: React.FC<AddTrackingCardProps> = ({
     </View>
   );
 };
-
-const VALUES = [
-  ['volume', 'trackingScreen.edit.volumes'],
-  ['startedOn', 'trackingScreen.edit.startedOn'],
-  ['finishedOn', 'trackingScreen.edit.finishedOn'],
-] as const;
 
 export const TrackedItemCard: React.FC<TrackedItemCardProps> = ({
   tracker,
@@ -94,7 +90,7 @@ export const TrackedItemCard: React.FC<TrackedItemCardProps> = ({
   }, [tracker, trackItem.score]);
 
   /** Azilist's card has two rows of values: each says what it is. */
-  const label = (text: string) =>
+  const renderValueLabel = (text: string) =>
     onSetValue ? (
       <Text style={[styles.valueLabel, { color: theme.outline }]}>{text}</Text>
     ) : null;
@@ -188,7 +184,7 @@ export const TrackedItemCard: React.FC<TrackedItemCardProps> = ({
           android_ripple={{ color: theme.rippleColor }}
           onPress={onSetStatus}
         >
-          {label(getString('trackingScreen.edit.status'))}
+          {renderValueLabel(getString('trackingScreen.edit.status'))}
           <Text style={{ color: theme.onSurfaceVariant }}>
             {getStatus(trackItem.status)}
           </Text>
@@ -198,7 +194,7 @@ export const TrackedItemCard: React.FC<TrackedItemCardProps> = ({
           android_ripple={{ color: theme.rippleColor }}
           onPress={onSetChapters}
         >
-          {label(getString('trackingScreen.edit.chapters'))}
+          {renderValueLabel(getString('trackingScreen.edit.chapters'))}
           <Text style={{ color: theme.onSurfaceVariant }}>
             {renderChapters()}
           </Text>
@@ -212,7 +208,7 @@ export const TrackedItemCard: React.FC<TrackedItemCardProps> = ({
           android_ripple={{ color: theme.rippleColor }}
           onPress={onSetScore}
         >
-          {label(getString('trackingScreen.edit.score'))}
+          {renderValueLabel(getString('trackingScreen.edit.score'))}
           <Text style={{ color: theme.onSurfaceVariant }}>{renderScore()}</Text>
         </Pressable>
       </View>
@@ -220,7 +216,7 @@ export const TrackedItemCard: React.FC<TrackedItemCardProps> = ({
         <View
           style={[styles.trackedItemRow, styles.valuesRow, { borderColor }]}
         >
-          {VALUES.map(([field, label]) => (
+          {VALUE_FIELDS.map(field => (
             <Pressable
               key={field}
               style={styles.value}
@@ -228,7 +224,7 @@ export const TrackedItemCard: React.FC<TrackedItemCardProps> = ({
               onPress={() => onSetValue(field)}
             >
               <Text style={[styles.valueLabel, { color: theme.outline }]}>
-                {getString(label)}
+                {getString(VALUE_FIELD_LABELS[field])}
               </Text>
               <Text style={{ color: theme.onSurfaceVariant }}>
                 {trackItem[field] || getString('trackingScreen.edit.notSet')}

@@ -10,6 +10,9 @@ import { TrackerMetadata } from '@hooks/persisted/useTracker';
 
 export type TrackedNovel = SearchResult & UserListEntry;
 
+/** What an entry has besides its status, chapters and score. */
+export type ValueField = 'volume' | 'startedOn' | 'finishedOn';
+
 export interface BaseDialogProps {
   visible: boolean;
   onDismiss: () => void;
@@ -61,7 +64,7 @@ export interface TrackedItemCardProps {
   onSetChapters: () => void;
   onSetScore: () => void;
   /** Volumes and dates, for the trackers that have them. */
-  onSetValue?: (field: 'volume' | 'startedOn' | 'finishedOn') => void;
+  onSetValue?: (field: ValueField) => void;
   onRefresh: () => void;
   onOpen?: () => void;
   /** Searches again, to link the novel to another title. */

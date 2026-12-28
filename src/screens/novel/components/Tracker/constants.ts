@@ -2,7 +2,7 @@ import { ImageSourcePropType } from 'react-native';
 
 import { TrackerName, UserListStatus } from '@services/Trackers';
 import { isAzit } from '@services/Trackers/trackLinks';
-import { ScoreFormat, ScoreFormatting } from './types';
+import { ScoreFormat, ScoreFormatting, ValueField } from './types';
 
 export const TRACKER_ICONS: Record<TrackerName, ImageSourcePropType> = {
   MyAnimeList: require('../../../../../assets/mal.png'),
@@ -20,6 +20,15 @@ export const STATUS_LABELS: Record<UserListStatus, string> = {
   PAUSED: 'On Hold',
   REPEATING: 'Rereading',
 };
+
+/** In the order they are shown. */
+export const VALUE_FIELDS: ValueField[] = ['volume', 'startedOn', 'finishedOn'];
+
+export const VALUE_FIELD_LABELS = {
+  volume: 'trackingScreen.edit.volumes',
+  startedOn: 'trackingScreen.edit.startedOn',
+  finishedOn: 'trackingScreen.edit.finishedOn',
+} as const satisfies Record<ValueField, string>;
 
 export const MYANIMELIST_SCORES: Record<number, string> = {
   0: 'No Score',

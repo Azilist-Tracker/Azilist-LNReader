@@ -26,7 +26,12 @@ import { getErrorMessage } from '@utils/error';
 import * as WebBrowser from 'expo-web-browser';
 import { NovelInfo } from '@database/types';
 import { TrackerMetadata } from '@hooks/persisted/useTracker';
-import { getStatusLabel, getTrackerIcon } from './constants';
+import {
+  getStatusLabel,
+  getTrackerIcon,
+  VALUE_FIELD_LABELS,
+} from './constants';
+import type { ValueField } from './types';
 import { AddTrackingCard, TrackedItemCard } from './TrackerCards';
 import TrackSearchDialog from './TrackSearchDialog';
 import SetTrackStatusDialog from './SetTrackStatusDialog';
@@ -41,13 +46,6 @@ interface TrackSheetProps {
   novel: NovelInfo;
   onLinked?: () => void;
 }
-
-type ValueField = 'volume' | 'startedOn' | 'finishedOn';
-const VALUE_TITLES = {
-  volume: 'trackingScreen.edit.volumes',
-  startedOn: 'trackingScreen.edit.startedOn',
-  finishedOn: 'trackingScreen.edit.finishedOn',
-} as const;
 
 const showTrackerError = (name: TrackerName, error: unknown) =>
   showToast(
@@ -364,7 +362,7 @@ const TrackSheet: React.FC<TrackSheetProps> = ({
                 ) : null}
                 {valueField ? (
                   <SetTrackValueDialog
-                    title={getString(VALUE_TITLES[valueField])}
+                    title={getString(VALUE_FIELD_LABELS[valueField])}
                     kind={valueField === 'volume' ? 'number' : 'date'}
                     value={
                       valueField === 'volume'
