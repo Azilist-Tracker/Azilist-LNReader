@@ -53,6 +53,7 @@ type AdjacentChapters = [
   prevChapter: ChapterInfo | undefined,
 ];
 
+// Loaded when needed: it brings the trackers with it.
 const loadReadChapters = () =>
   require('@services/readChapters') as typeof import('@services/readChapters');
 

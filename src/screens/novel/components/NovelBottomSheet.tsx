@@ -1,12 +1,5 @@
 import { compareStrings } from '@utils/compareStrings';
-import React, {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useState,
-  useMemo,
-  useRef,
-} from 'react';
+import React, { useCallback, useState, useMemo, useRef } from 'react';
 import {
   StyleSheet,
   View,
@@ -28,13 +21,18 @@ import BottomSheet, {
 import { getString } from '@i18n/translations';
 
 import { Checkbox, SortItem } from '@components/Checkbox/Checkbox';
-import { Button, RadioButton, TopTabBar } from '@components';
+import { Button, TopTabBar } from '@components';
 
 import { ThemeColors } from '@theme/types';
 import { useNovelSettings } from '@hooks/persisted/useNovelSettings';
 import { useAppSettings } from '@hooks/persisted';
 import { useNovelActions, useNovelValue } from '@screens/novel/NovelContext';
-import { getHiddenChapterIds } from '@database/queries/ChapterMarkQueries';
+import { useHiddenChapterIds } from '../hooks/useHiddenChapterIds';
+import {
+  DuplicateChaptersFilter,
+  FilterGroup,
+  HiddenChaptersFilter,
+} from './ChapterFilterGroups';
 
 const SHEET_HEIGHT = 440;
 const SNAP_POINTS = [SHEET_HEIGHT];
@@ -43,46 +41,6 @@ interface ChaptersSettingsSheetProps {
   bottomSheetRef: React.RefObject<BottomSheetRef | null>;
   theme: ThemeColors;
 }
-
-/** One kind of option, set apart from the ones around it. */
-const FilterGroup = ({
-  title,
-  description,
-  first,
-  theme,
-  children,
-}: {
-  title: string;
-  description?: string;
-  first?: boolean;
-  theme: ThemeColors;
-  children: ReactNode;
-}) => (
-  <View
-    style={
-      first
-        ? styles.group
-        : [
-            styles.group,
-            styles.dividedGroup,
-            { borderTopColor: theme.outlineVariant },
-          ]
-    }
-  >
-    <Text
-      accessibilityRole="header"
-      style={[styles.sectionHeader, { color: theme.primary }]}
-    >
-      {title}
-    </Text>
-    {description ? (
-      <Text style={[styles.description, { color: theme.onSurfaceVariant }]}>
-        {description}
-      </Text>
-    ) : null}
-    {children}
-  </View>
-);
 
 type SettingsRoute = {
   key: 'first' | 'second' | 'third';
@@ -109,26 +67,8 @@ const ChaptersSettingsSheet = ({
     hideDuplicates,
     setHideDuplicates,
   } = useNovelSettings();
-  const novelId = useNovelValue('novel')?.id;
-  const chapters = useNovelValue('chapters');
   const { setChaptersHidden } = useNovelActions();
-  const [hiddenIds, setHiddenIds] = useState<number[]>([]);
-
-  useEffect(() => {
-    if (novelId === undefined) {
-      return undefined;
-    }
-    let cancelled = false;
-    // The list reloads after chapters are hidden or shown again.
-    getHiddenChapterIds(novelId)
-      .then(ids => {
-        if (!cancelled) setHiddenIds(ids);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [novelId, chapters]);
+  const hiddenIds = useHiddenChapterIds();
 
   const rawScanlators = useNovelValue('scanlators');
   const scanlators = useMemo(
@@ -202,68 +142,19 @@ const ChaptersSettingsSheet = ({
             }}
           />
         </FilterGroup>
-        <FilterGroup
+        <DuplicateChaptersFilter
           theme={theme}
-          title={getString('novelScreen.bottomSheet.filters.duplicates')}
-          description={getString(
-            'novelScreen.bottomSheet.filters.duplicatesDescription',
-          )}
-        >
-          <Checkbox
-            theme={theme}
-            label={getString('novelScreen.bottomSheet.filters.hideDuplicates')}
-            status={!!hideDuplicates}
-            onPress={() =>
-              setHideDuplicates(hideDuplicates ? undefined : 'first')
-            }
-          />
-          {hideDuplicates ? (
-            <View style={styles.nested}>
-              {(['first', 'last'] as const).map(keep => (
-                <RadioButton
-                  key={keep}
-                  theme={theme}
-                  label={getString(
-                    keep === 'first'
-                      ? 'novelScreen.bottomSheet.filters.keepFirst'
-                      : 'novelScreen.bottomSheet.filters.keepLast',
-                  )}
-                  status={hideDuplicates === keep}
-                  onPress={() => setHideDuplicates(keep)}
-                />
-              ))}
-            </View>
-          ) : null}
-        </FilterGroup>
+          keep={hideDuplicates}
+          onChange={setHideDuplicates}
+        />
         {hiddenIds.length > 0 ? (
-          <FilterGroup
+          <HiddenChaptersFilter
             theme={theme}
-            title={getString('novelScreen.bottomSheet.filters.hidden')}
-          >
-            <Checkbox
-              theme={theme}
-              label={getString('novelScreen.bottomSheet.filters.showHidden', {
-                count: hiddenIds.length,
-              })}
-              status={!!showHidden}
-              onPress={() => setShowHidden(!showHidden)}
-            />
-            <Pressable
-              accessibilityRole="button"
-              android_ripple={{ color: theme.rippleColor }}
-              style={styles.unhideAll}
-              onPress={() => void setChaptersHidden(hiddenIds, false)}
-            >
-              <MaterialCommunityIcons
-                name="eye-outline"
-                color={theme.primary}
-                size={24}
-              />
-              <Text style={{ color: theme.primary }}>
-                {getString('novelScreen.bottomSheet.filters.unhideAll')}
-              </Text>
-            </Pressable>
-          </FilterGroup>
+            count={hiddenIds.length}
+            isShown={!!showHidden}
+            onToggle={() => setShowHidden(!showHidden)}
+            onUnhideAll={() => void setChaptersHidden(hiddenIds, false)}
+          />
         ) : null}
         {scanlators.length > 0 && (
           <FilterGroup
@@ -524,39 +415,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     elevation: 0,
   },
-  sectionHeader: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 4,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  group: {
-    paddingBottom: 8,
-  },
-  dividedGroup: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  description: {
-    fontSize: 12,
-    paddingHorizontal: 16,
-    paddingBottom: 4,
-  },
   scanlatorHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 48,
     paddingHorizontal: 16,
-  },
-  nested: {
-    paddingLeft: 24,
-  },
-  unhideAll: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
   },
   scanlatorModalContent: {
     padding: 20,

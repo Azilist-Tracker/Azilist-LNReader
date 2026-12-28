@@ -1,4 +1,3 @@
-import type { SelectionMenuItem } from '../components/SelectionMenu';
 import { useCallback, useMemo } from 'react';
 import { Share } from 'react-native';
 import isNumber from 'lodash-es/isNumber';
@@ -17,6 +16,7 @@ import { getChapterEdition } from '@utils/chapterEdition';
 import { getErrorMessage } from '@utils/error';
 import { showToast } from '@utils/showToast';
 import { MaterialDesignIconName } from '@type/icon';
+import type { SelectionMenuItem } from '../components/SelectionMenu';
 
 import { useNovelActions } from '../NovelContext';
 

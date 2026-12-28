@@ -1,7 +1,7 @@
-import type { AzitName } from '@services/Trackers';
 import type { DriveFile } from '@api/drive/types';
 import type { NovelInfo } from '@database/types';
 import type { NativeBackgroundTaskRecord } from '@modules/native-background-tasks';
+import type { AzitName } from '@services/Trackers';
 import type {
   EpubExportChapter,
   EpubExportMetadata,

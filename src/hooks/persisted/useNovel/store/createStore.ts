@@ -20,6 +20,7 @@ import {
 } from '@database/queries/ChapterMarkQueries';
 import { getNovelById } from '@database/queries/NovelQueries';
 
+// Loaded when needed: it brings the trackers with it.
 const loadReadChapters = () =>
   require('@services/readChapters') as typeof import('@services/readChapters');
 

@@ -23,7 +23,7 @@ export interface DuplicateRule {
   excludedScanlators?: string[];
 }
 
-export const parseDuplicateRule = (
+const parseDuplicateRule = (
   rule: string | null | undefined,
 ): DuplicateRule | undefined => {
   if (!rule) {

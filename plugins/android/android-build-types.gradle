@@ -35,7 +35,7 @@ android {
         // Azilist: the fork's release installs beside an official LNReader.
         release {
             applicationIdSuffix ".azit"
-            versionNameSuffix " - beta 1"  // AZILIST_VERSION in src/services/Trackers/azilistVersion.ts
+            versionNameSuffix " - beta 1"  // AZILIST_VERSION in src/utils/azilistVersion.ts
         }
 
         debug {

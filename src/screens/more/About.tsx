@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet } from 'react-native';
 import * as Linking from 'expo-linking';
 import { version } from '../../../package.json';
 
-import { AZILIST_VERSION } from '@services/Trackers/azilistVersion';
+import { AZILIST_VERSION } from '@utils/azilistVersion';
 import { getString } from '@i18n/translations';
 import { setStringAsync } from 'expo-clipboard';
 import { useTheme } from '@hooks/persisted';

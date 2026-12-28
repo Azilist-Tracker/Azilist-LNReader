@@ -20,18 +20,16 @@ export const useResumeChapter = (
     let cancelled = false;
     const resolve = async (): Promise<ChapterInfo | undefined> => {
       if (!lastRead) return undefined;
-      const current = (await getChapter(lastRead.id)) as
-        | ChapterInfo
-        | undefined;
+      const current = await getChapter(lastRead.id);
       if (!current || current.unread !== false) {
         return current ?? lastRead;
       }
-      const next = (await getNextChapter(
+      const next = await getNextChapter(
         current.novelId,
         current.position ?? 0,
         current.page ?? '1',
         withCurrentChapter(view, current),
-      )) as ChapterInfo | undefined;
+      );
       return next ?? current;
     };
     resolve()

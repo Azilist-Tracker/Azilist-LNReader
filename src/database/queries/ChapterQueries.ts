@@ -1034,14 +1034,15 @@ export const getPrevChapter = async (
     .get();
 };
 
-export const getNextChapter = async (
+/** The chapters after a place in a novel, in reading order. */
+const chaptersAfterQuery = (
   novelId: number,
   chapterPosition: number,
   page: string,
-  view?: ChapterView | string[],
-) => {
-  const chapterView = toChapterView(view);
-  return dbManager
+  view: ChapterView,
+  limit: number,
+) =>
+  dbManager
     .select()
     .from(chapterSchema)
     .where(
@@ -1050,58 +1051,49 @@ export const getNextChapter = async (
         or(
           and(
             eq(chapterSchema.page, castInt(page)),
-            besideChapter('next', chapterPosition, chapterView),
+            besideChapter('next', chapterPosition, view),
           ),
           gt(chapterSchema.page, castInt(page)),
         ),
-        viewToSQL(chapterView),
-        notCopyOfCurrent(chapterView),
+        viewToSQL(view),
+        notCopyOfCurrent(view),
       ),
     )
     .orderBy(
       asc(castInt(chapterSchema.page)),
-      ...(chapterView.byNumber ? [asc(chapterNumberSql)] : []),
+      ...(view.byNumber ? [asc(chapterNumberSql)] : []),
       asc(castInt(chapterSchema.position)),
       asc(chapterSchema.id),
     )
-    .limit(1)
-    .get();
-};
+    .limit(limit);
 
-/** The chapters after one, in reading order (downloads ahead of the reader). */
+export const getNextChapter = async (
+  novelId: number,
+  chapterPosition: number,
+  page: string,
+  view?: ChapterView | string[],
+) =>
+  chaptersAfterQuery(
+    novelId,
+    chapterPosition,
+    page,
+    toChapterView(view),
+    1,
+  ).get();
+
+/** The chapters to download ahead of the reader. */
 export const getChaptersAfter = async (
   chapter: ChapterInfo,
   limit: number,
   view?: ChapterView | string[],
-): Promise<ChapterInfo[]> => {
-  const chapterView = { ...toChapterView(view), current: chapter };
-  const page = chapter.page ?? '1';
-  return dbManager
-    .select()
-    .from(chapterSchema)
-    .where(
-      and(
-        eq(chapterSchema.novelId, chapter.novelId),
-        or(
-          and(
-            eq(chapterSchema.page, castInt(page)),
-            besideChapter('next', chapter.position ?? 0, chapterView),
-          ),
-          gt(chapterSchema.page, castInt(page)),
-        ),
-        viewToSQL(chapterView),
-        notCopyOfCurrent(chapterView),
-      ),
-    )
-    .orderBy(
-      asc(castInt(chapterSchema.page)),
-      ...(chapterView.byNumber ? [asc(chapterNumberSql)] : []),
-      asc(castInt(chapterSchema.position)),
-      asc(chapterSchema.id),
-    )
-    .limit(limit)
-    .all();
-};
+): Promise<ChapterInfo[]> =>
+  chaptersAfterQuery(
+    chapter.novelId,
+    chapter.position ?? 0,
+    chapter.page ?? '1',
+    { ...toChapterView(view), current: chapter },
+    limit,
+  ).all();
 
 const getReadDownloadedChapters = async () =>
   dbManager

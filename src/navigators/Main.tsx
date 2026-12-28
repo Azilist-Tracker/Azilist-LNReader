@@ -1,5 +1,4 @@
 import { useEffect } from 'react';
-import { AppState } from 'react-native';
 
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -37,9 +36,7 @@ import { RootStackParamList } from './types';
 import { useMMKVBoolean } from 'react-native-mmkv';
 import OnboardingScreen from '@screens/onboarding/OnboardingScreen';
 import { backgroundTasks } from '@services/backgroundTasks';
-import { deletePendingChapters } from '@services/readChapters';
-import { completeSites } from '@services/Trackers/azitSites';
-import { flushAllWaiting } from '@services/Trackers/trackSync';
+import { useTrackingCatchUp } from '@hooks/common/useTrackingCatchUp';
 import ReaderStack from './ReaderStack';
 import ShareIntentHandler, {
   flushPendingShare,
@@ -53,8 +50,6 @@ import { LibraryContextProvider } from '@components/Context/LibraryContext';
 import { useReactNavigationDevTools } from '@rozenite/react-navigation-plugin';
 import { hideSplashScreen, whenSplashScreenHidden } from '@utils/splashScreen';
 import HideSplashWhenLibraryReady from './HideSplashWhenLibraryReady';
-const RETRY_WAITING_MS = 60_000;
-
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 const MainNavigator = () => {
@@ -93,34 +88,7 @@ const MainNavigator = () => {
     }
   }, [isOnboarded, refreshPlugins, updateLibraryOnLaunch]);
 
-  // Chapters read while a tracker was away go out when the app starts or comes
-  // back; so do the deletions a closed reader left behind.
-  useEffect(() => {
-    if (!isOnboarded) {
-      return undefined;
-    }
-    const catchUp = () => {
-      void flushAllWaiting();
-    };
-    // Nothing tells when the network is back, so it is tried every minute.
-    const timer = setInterval(() => {
-      if (AppState.currentState === 'active') {
-        catchUp();
-      }
-    }, RETRY_WAITING_MS);
-    catchUp();
-    void completeSites();
-    void deletePendingChapters();
-    const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') {
-        catchUp();
-      }
-    });
-    return () => {
-      clearInterval(timer);
-      subscription.remove();
-    };
-  }, [isOnboarded]);
+  useTrackingCatchUp(isOnboarded);
 
   // Enable React Navigation DevTools in development
   useReactNavigationDevTools({ ref: navigationRef });
