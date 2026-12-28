@@ -15,8 +15,9 @@ jest.mock('react-native-worklets', () =>
 // throws for. Make that one call a no-op before Reanimated is first loaded.
 // The package entry resolves to lib/module while its Jest mock imports src.
 for (const entry of ['lib/module', 'src']) {
-  require(`react-native-reanimated/${entry}/ReanimatedModule`).ReanimatedModule.setCSSEventHandler =
-    () => {};
+  require(
+    `react-native-reanimated/${entry}/ReanimatedModule`,
+  ).ReanimatedModule.setCSSEventHandler = () => {};
 }
 
 // The worklets UI run loop defines this on device; its Jest mock doesn't, but
