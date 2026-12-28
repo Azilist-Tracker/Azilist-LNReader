@@ -33,6 +33,10 @@ export type LinkReport = SiteReport & {
   sites?: (SiteReport & { name: string })[];
 };
 
+/**
+ * The background task `LINK_AZIT`. The report is saved after each novel, so it
+ * is there even when the task is stopped. Fails only when no site answers.
+ */
 export const linkLibraryToAzit = async (
   { fromAniList, unlinkAniList, site }: LinkAzitData,
   setMeta: TaskProgressUpdater,

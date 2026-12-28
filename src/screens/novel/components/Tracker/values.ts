@@ -1,4 +1,5 @@
 /** Texts typed in the tracking dialogs. */
+export { toDateText } from '@utils/dateText';
 
 export const toNumberText = (value: number | null | undefined) =>
   value ? String(value) : '';
@@ -14,8 +15,3 @@ export const isDateText = (text: string): boolean => {
     !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text
   );
 };
-
-export const toDateText = (date: Date): string =>
-  [date.getFullYear(), date.getMonth() + 1, date.getDate()]
-    .map(part => String(part).padStart(2, '0'))
-    .join('-');

@@ -15,6 +15,7 @@ import type {
   UserListStatus,
 } from './index';
 
+/** What a login keeps of its site, besides the token. */
 export type AzitAuthMeta = {
   /** The site's address, e.g. http://192.168.1.20:8080 */
   server: string;
@@ -35,7 +36,15 @@ export type AzitAuth = AuthenticationResult<AzitAuthMeta>;
 export const AZIT_CREATE_PREFIX = 'create:';
 const TIMEOUT_MS = 20_000;
 
-const toAzit: Record<UserListStatus, string> = {
+export type AzitEntryStatus =
+  | 'current'
+  | 'planning'
+  | 'completed'
+  | 'paused'
+  | 'dropped'
+  | 'repeating';
+
+export const toAzit: Record<UserListStatus, AzitEntryStatus> = {
   CURRENT: 'current',
   PLANNING: 'planning',
   COMPLETED: 'completed',
@@ -86,6 +95,10 @@ const errorMessage = (status: number, detail: unknown) => {
   }
 };
 
+/**
+ * Asks a site. A refusal is an `AzitError`; no answer is the error of `fetch`,
+ * which tells the two apart (see `isOffline`).
+ */
 export async function callAzit<T>(
   auth: Pick<AzitAuth, 'accessToken' | 'meta'>,
   method: string,
@@ -160,6 +173,7 @@ export async function authenticateWithCredentials(
   return { ...auth, meta, expiresAt: new Date(Date.UTC(2999, 0, 1)) };
 }
 
+/** A title as the tracking addresses of Azilist give it, with the user's entry. */
 export type AzitEntry = {
   media_id: number;
   title: string;
@@ -174,6 +188,15 @@ export type AzitEntry = {
   started_on: string | null;
   finished_on: string | null;
   anilist_id?: number | null;
+};
+
+/** A title of Azilist's own search. */
+type AzitMedia = {
+  id: number;
+  title: string;
+  cover_url: string | null;
+  unit_totals?: { chapter?: number | null } | null;
+  entry?: { status: string } | null;
 };
 
 /** An Azilist entry as a link of the app. */
@@ -213,6 +236,7 @@ export const lookupInAzit = async (auth: AzitAuth, query: AzitTitleQuery) => {
   return entry?.media_id ? entry : null;
 };
 
+/** The body of an update: a field left undefined is not sent, so it stays as it is. */
 const toWrite = (
   id: number | string,
   payload: Partial<UserListEntry>,
@@ -247,7 +271,7 @@ export const azitTracker: Tracker<AzitAuthMeta> = {
   revalidate: undefined,
 
   handleSearch: async (search, auth) => {
-    const page = await callAzit<{ items: any[] }>(
+    const page = await callAzit<{ items: AzitMedia[] }>(
       auth,
       'GET',
       `/api/media?search=${encodeURIComponent(search)}&per_page=25`,
@@ -258,7 +282,7 @@ export const azitTracker: Tracker<AzitAuthMeta> = {
         title: item.title,
         coverImage: absoluteUrl(item.cover_url, auth.meta!.server),
         totalChapters: item.unit_totals?.chapter || undefined,
-        libraryStatus: fromAzit[item.entry?.status] ?? null,
+        libraryStatus: (item.entry && fromAzit[item.entry.status]) ?? null,
       })),
       // Always last, even when a title matches: it may be the wrong one.
       {

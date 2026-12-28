@@ -838,6 +838,7 @@ export interface StringMap {
   'trackingScreen.waiting.group': 'string';
   'trackingScreen.waiting.failed': 'string';
   'trackingScreen.waiting.notTried': 'string';
+  'trackingScreen.waiting.notSent': 'string';
   'trackingScreen.waiting.title': 'string';
   'trackingScreen.waiting.description': 'string';
   'trackingScreen.waiting.count.one': 'string';
@@ -1096,7 +1097,6 @@ export interface StringMap {
   'azit.create.similarText': 'string';
   'azit.create.similarName': 'string';
   'azit.create.linkThis': 'string';
-  'azit.create.cover': 'string';
   'azit.create.coverAddress': 'string';
   'azit.create.coverHint': 'string';
   'azit.create.noCover': 'string';

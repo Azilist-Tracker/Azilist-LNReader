@@ -31,6 +31,20 @@ const normalizedToMal: Record<UserListStatus, string> = {
   REPEATING: 'reading;true', // MAL has a bool for repeating, so we'll special case this
 };
 
+type ReadingListEntry = {
+  node: {
+    id: number;
+    title: string;
+    media_type: string;
+    main_picture?: { medium?: string; large?: string };
+  };
+  list_status?: { num_chapters_read?: number };
+};
+type ReadingListPage = {
+  data: ReadingListEntry[];
+  paging?: { next?: string };
+};
+
 export const myAnimeListTracker: Tracker = {
   authenticate: async () => {
     if (!clientId) {
@@ -148,7 +162,7 @@ export const myAnimeListTracker: Tracker = {
   },
   updateUserListEntry: updateMyAnimeListEntry,
   getReadingList: async auth => {
-    const entries: any[] = [];
+    const entries: ReadingListEntry[] = [];
     let url: string | undefined =
       `${baseApiUrl}/users/@me/mangalist?status=reading&fields=media_type,list_status&limit=1000&nsfw=true`;
     while (url) {
@@ -158,7 +172,7 @@ export const myAnimeListTracker: Tracker = {
       if (!response.ok) {
         throw new Error(`MyAnimeList answered ${response.status}`);
       }
-      const page: any = await response.json();
+      const page: ReadingListPage = await response.json();
       entries.push(...page.data);
       url = page.paging?.next;
     }

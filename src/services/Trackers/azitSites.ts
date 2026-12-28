@@ -26,6 +26,7 @@ type SiteId = Pick<AzitAuthMeta, 'server' | 'instanceId'>;
 type Login = { name: TrackerName; auth: AuthenticationResult<any> };
 type Logins = Partial<Record<TrackerName, Login>>;
 
+/** A linked site, as the screens show it. */
 export type AzitSite = {
   name: AzitName;
   auth: AzitAuth;
@@ -61,6 +62,7 @@ const isSameSite = (a: SiteId, b: SiteId) =>
 const labelOf = (meta: Partial<AzitAuthMeta> | undefined) =>
   meta?.label || comparableAddress(meta?.server ?? '') || 'Azilist';
 
+/** The linked sites, on or off, in the user's order. */
 export const getAzitSites = (): AzitSite[] => {
   const [main] = getAzitNames();
   return Object.entries(readLogins()).flatMap(([name, login]) =>
@@ -92,6 +94,7 @@ export const getTrackerLabel = (name: TrackerName): string => {
   return past && sites.length ? `Azilist (${labelOf(past)})` : 'Azilist';
 };
 
+/** Each site is linked once. */
 const refuseTwice = (
   meta: SiteId,
   except?: AzitName,
@@ -105,6 +108,7 @@ const refuseTwice = (
   }
 };
 
+/** The tracker name of a site: the one it had before, else `Azit` for the first one. */
 const nameFor = (meta: SiteId): AzitName => {
   const past = readPast();
   const before = Object.keys(past).find(name => isSameSite(past[name], meta));
@@ -146,6 +150,7 @@ const updateMeta = (name: AzitName, changes: Partial<AzitAuthMeta>) => {
 export const renameSite = (name: AzitName, label: string) =>
   updateMeta(name, { label: label.trim() || undefined });
 
+/** Turns a site on or off, unless it is the second address of one in use. */
 export const turnSite = (name: AzitName, isOn: boolean) => {
   const sites = getAzitSites();
   const site = sites.find(item => item.name === name);

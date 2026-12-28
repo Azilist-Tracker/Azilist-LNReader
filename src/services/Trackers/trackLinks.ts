@@ -18,12 +18,11 @@ export const TRACKERS_KEY = 'TRACKERS';
 export const isAzit = (name: string): name is AzitName =>
   name === 'Azit' || name.startsWith('Azit-');
 
+/** A novel's title on a tracker, and its entry there. */
 export type TrackLink = SearchResult & UserListEntry;
 
-export const getLinkKey = (
-  novelId: number | 'NO_ID',
-  trackerName: TrackerName,
-) => `${TRACKED_NOVEL_PREFIX}_${novelId}_${trackerName}`;
+const getLinkKey = (novelId: number | 'NO_ID', trackerName: TrackerName) =>
+  `${TRACKED_NOVEL_PREFIX}_${novelId}_${trackerName}`;
 
 export const getLink = (novelId: number, trackerName: TrackerName) =>
   getMMKVObject<TrackLink>(getLinkKey(novelId, trackerName));

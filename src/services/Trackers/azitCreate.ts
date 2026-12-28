@@ -2,28 +2,24 @@
  * "Create in Azilist": the novel's own page is read the way its site gives it to
  * this app, Azilist says what it would make of it, and the form shows that, with
  * what the app knows for the rest, to check and change before anything is
- * made. The cover is sent as a file, read with the site's own headers.
+ * made. The cover is sent apart, as a file (`azitCover.ts`).
  */
-import { File } from 'expo-file-system';
-import {
-  cacheDirectory,
-  deleteAsync,
-  EncodingType,
-  readAsStringAsync,
-} from 'expo-file-system/legacy';
 import type { NovelInfo } from '@database/types';
 import { getChapterNumbers } from '@database/queries/ChapterMarkQueries';
-import { downloadFile, fetchText } from '@plugins/helpers/fetch';
+import { fetchText } from '@plugins/helpers/fetch';
 import { NovelStatus } from '@plugins/types';
 import { getTrackNumber } from '@utils/chapterEdition';
 import {
   type AzitAuth,
   type AzitEntry,
+  type AzitEntryStatus,
   absoluteUrl,
   callAzit,
+  toAzit,
   toLink,
 } from './azit';
-import type { AzitName, TrackerName, UserListStatus } from './index';
+import { uploadCover } from './azitCover';
+import type { AzitName, TrackerName } from './index';
 import {
   getAniListId,
   getLinks,
@@ -33,6 +29,9 @@ import {
 } from './trackLinks';
 import { getLastReadNumber, getNovelPage } from './trackSync';
 
+export type { AzitEntryStatus } from './azit';
+export { getImageType, uploadCover } from './azitCover';
+
 export type AzitNovelType = 'novel' | 'light_novel' | 'web_novel';
 export type AzitReleaseStatus =
   | 'releasing'
@@ -40,13 +39,6 @@ export type AzitReleaseStatus =
   | 'hiatus'
   | 'cancelled'
   | 'not_yet_released';
-export type AzitEntryStatus =
-  | 'current'
-  | 'planning'
-  | 'completed'
-  | 'paused'
-  | 'dropped'
-  | 'repeating';
 
 /** The new title and my entry, as the form holds them. */
 export type AzitCreateForm = {
@@ -94,6 +86,7 @@ export type AzitCreateDraft = {
   request: Record<string, unknown>;
 };
 
+/** What Azilist answers to a preview. */
 type PagePreview = {
   title: string;
   alt_titles: string[];
@@ -107,6 +100,7 @@ type PagePreview = {
   similar: (AzitEntry & { their_name: string })[];
 };
 
+/** Azilist refuses a page of more than 3 million characters. */
 const MAX_PAGE_LENGTH = 2_900_000;
 
 const releaseStatuses: Partial<Record<string, AzitReleaseStatus>> = {
@@ -126,15 +120,6 @@ export const toList = (text: string | null | undefined): string[] => [
       .filter(Boolean),
   ),
 ];
-
-const entryStatuses: Record<UserListStatus, AzitEntryStatus> = {
-  CURRENT: 'current',
-  PLANNING: 'planning',
-  COMPLETED: 'completed',
-  DROPPED: 'dropped',
-  PAUSED: 'paused',
-  REPEATING: 'repeating',
-};
 
 /** The other trackers count to 10, and some of AniList's formats to 100, 5 or 3. */
 const toScore100 = (
@@ -199,7 +184,7 @@ const getEntry = async (
     releaseStatuses[novel.status ?? ''] === 'finished';
   const hasRead = chapters.some(chapter => !chapter.unread);
   const status =
-    firstOf(({ link }) => entryStatuses[link.status]) ??
+    firstOf(({ link }) => toAzit[link.status]) ??
     (isFinished ? 'completed' : hasRead ? 'current' : 'planning');
   const aniListFormat = getTrackerAuths().AniList?.meta?.scoreFormat;
   return {
@@ -230,10 +215,18 @@ const toCandidate = (
   theirName: entry.their_name,
 });
 
-const getPlugin = (pluginId: string) =>
-  (
-    require('@plugins/pluginManager') as typeof import('@plugins/pluginManager')
-  ).getPlugin(pluginId);
+type Candidates = Pick<AzitCreateDraft, 'existing' | 'similar'>;
+
+const toCandidates = (
+  { existing, similar }: PagePreview,
+  auth: AzitAuth,
+): Candidates => ({
+  existing: existing ? toCandidate(existing, auth) : undefined,
+  similar: similar.map(item => toCandidate(item, auth)),
+});
+
+const askPreview = (auth: AzitAuth, request: Record<string, unknown>) =>
+  callAzit<PagePreview>(auth, 'POST', '/api/tracking/page/preview', request);
 
 /** What "Create in Azilist" would make of a novel. Nothing is saved. */
 export const prepareCreation = async (
@@ -274,12 +267,7 @@ export const prepareCreation = async (
       cover_url: /^https?:/.test(novel.cover ?? '') ? novel.cover : undefined,
     },
   };
-  const preview = await callAzit<PagePreview>(
-    auth,
-    'POST',
-    '/api/tracking/page/preview',
-    request,
-  );
+  const preview = await askPreview(auth, request);
 
   const covers = [
     ...new Set(
@@ -304,10 +292,7 @@ export const prepareCreation = async (
       ...entry,
     },
     covers,
-    existing: preview.existing
-      ? toCandidate(preview.existing, auth)
-      : undefined,
-    similar: preview.similar.map(item => toCandidate(item, auth)),
+    ...toCandidates(preview, auth),
     pageUrl: novelUrl,
     siteName,
     request,
@@ -319,89 +304,11 @@ export const findCandidates = async (
   auth: AzitAuth,
   draft: AzitCreateDraft,
   title: string,
-): Promise<Pick<AzitCreateDraft, 'existing' | 'similar'>> => {
-  const preview = await callAzit<PagePreview>(
+): Promise<Candidates> =>
+  toCandidates(
+    await askPreview(auth, { ...draft.request, title: title.trim() }),
     auth,
-    'POST',
-    '/api/tracking/page/preview',
-    { ...draft.request, title: title.trim() },
   );
-  return {
-    existing: preview.existing
-      ? toCandidate(preview.existing, auth)
-      : undefined,
-    similar: preview.similar.map(item => toCandidate(item, auth)),
-  };
-};
-
-const IMAGE_TYPES: [RegExp, string, string][] = [
-  [/^\/9j\//, 'image/jpeg', 'jpg'],
-  [/^iVBORw0KGgo/, 'image/png', 'png'],
-  [/^R0lGOD/, 'image/gif', 'gif'],
-  [/^UklGR/, 'image/webp', 'webp'],
-  [/^.{5,6}(?:Z0eX|ZnR5)/, 'image/avif', 'avif'],
-];
-
-/** What a file really is: a site's ".jpg" is often a webp, and an error page no picture at all. */
-export const getImageType = (base64Start: string) => {
-  const found = IMAGE_TYPES.find(([start]) => start.test(base64Start));
-  return found && { mimeType: found[1], extension: found[2] };
-};
-
-/** Sends the cover as a file. Undefined when it can't be read: Azilist then tries its address itself. */
-export const uploadCover = async (
-  auth: AzitAuth,
-  novel: Pick<NovelInfo, 'pluginId'>,
-  cover: string | undefined,
-): Promise<number | undefined> => {
-  if (!cover) {
-    return undefined;
-  }
-  let downloaded: string | undefined;
-  try {
-    let uri = cover;
-    if (/^https?:/i.test(cover)) {
-      downloaded = `${cacheDirectory}azit-cover-${Date.now()}`;
-      await downloadFile(
-        cover,
-        downloaded.replace(/^file:\/\//, ''),
-        getPlugin(novel.pluginId)?.imageRequestInit,
-      );
-      uri = downloaded;
-    }
-    // A cover replaced by hand carries "?<time>" to be read again.
-    uri = uri.startsWith('file:') ? uri.split('?')[0] : uri;
-    const start = await readAsStringAsync(uri, {
-      encoding: EncodingType.Base64,
-      position: 0,
-      length: 24,
-    });
-    const type = getImageType(start);
-    if (!type) {
-      return undefined;
-    }
-    const form = new FormData();
-    // Expo's fetch reads the file through `bytes`: it refuses React Native's `uri`.
-    form.append('file', {
-      name: `cover.${type.extension}`,
-      type: type.mimeType,
-      bytes: () => new File(uri).bytes(),
-    } as any);
-    const image = await callAzit<{ id: number }>(
-      auth,
-      'POST',
-      '/api/tracking/images',
-      form,
-    );
-    return image.id;
-  } catch {
-    return undefined;
-  } finally {
-    if (downloaded) {
-      deleteAsync(downloaded, { idempotent: true }).catch(() => undefined);
-    }
-  }
-};
 
 /**
  * Creates the title as the form shows it and links the novel to it, or links

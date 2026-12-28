@@ -62,6 +62,16 @@ const readingListQuery = `query($userId: Int!) {
   }
 }`;
 
+type ReadingListEntry = {
+  progress: number;
+  media: {
+    id: number;
+    format: string | null;
+    title: { userPreferred: string };
+    coverImage: { large: string };
+  };
+};
+
 export const aniListTracker = {
   authenticate: async () => {
     if (!clientId) {
@@ -157,10 +167,12 @@ export const aniListTracker = {
       { userId: auth.meta!.userId },
       auth,
     );
-    const entries = new Map<number, any>();
+    const lists: { entries: ReadingListEntry[] }[] =
+      data.MediaListCollection.lists;
+    const entries = new Map<number, ReadingListEntry>();
     // An entry of a custom list is in its status list too.
-    data.MediaListCollection.lists.forEach((list: any) =>
-      list.entries.forEach((entry: any) => entries.set(entry.media.id, entry)),
+    lists.forEach(list =>
+      list.entries.forEach(entry => entries.set(entry.media.id, entry)),
     );
     return [...entries.values()]
       .filter(({ media }) => media.format === 'NOVEL')

@@ -974,6 +974,7 @@
       "group": "When a tracker can't be reached",
       "failed": "Last try %{time}: %{error}",
       "notTried": "Not tried yet",
+      "notSent": "not sent",
       "title": "Waiting to be sent",
       "description": "The chapters read that a tracker could not receive yet, why, and a button to send them again",
       "count": {
@@ -1294,7 +1295,6 @@
       "similarText": "Titles of your Azilist with a very close name. Link the right one, or go on to create a new title.",
       "similarName": "Close to “%{name}”",
       "linkThis": "Link this one",
-      "cover": "Cover",
       "coverAddress": "Cover address",
       "coverHint": "Uploaded to your Azilist",
       "noCover": "No cover",
