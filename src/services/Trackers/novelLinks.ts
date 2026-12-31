@@ -5,7 +5,22 @@
 import { getNovelById } from '@database/queries/NovelQueries';
 import { getTracker } from '@hooks/persisted/useTracker';
 import { getString } from '@i18n/translations';
-import { type AzitAuth, lookupInAzit, toLink } from './azit';
+import {
+  type AzitAuth,
+  type AzitEntry,
+  type AzitTitleQuery,
+  lookupInAzit,
+  lookupManyInAzit,
+  toLink,
+} from './azit';
+import {
+  forgetMissing,
+  isKnownMissing,
+  noteMissing,
+  refreshEntry,
+  sendToSite,
+} from './azitSync';
+import { getAzitItem, withWaitingChanges } from './azitWaiting';
 import type { AzitName, SearchResult, TrackerName } from './index';
 import { getNovelPage } from './novelPage';
 import { flushWaiting } from './sendUpdates';
@@ -13,6 +28,7 @@ import {
   getAniListId,
   getLink,
   getTrackerAuths,
+  isAzit,
   isLinked,
   removeLink,
   saveLink,
@@ -45,7 +61,13 @@ export const linkNovel = async (
   if (String(getLink(novelId, trackerName)?.id) !== String(link.id)) {
     stopWaiting({ novelId, trackerName });
   }
-  saveLink(novelId, trackerName, link);
+  saveLink(
+    novelId,
+    trackerName,
+    isAzit(trackerName) ? withWaitingChanges(trackerName, link) : link,
+  );
+  // Its AniList id can now find it on a site that did not know its name.
+  forgetMissing();
   return link;
 };
 
@@ -57,6 +79,20 @@ export const refreshLink = async (
   const auth = getTrackerAuths()[trackerName];
   const link = getLink(novelId, trackerName);
   if (!auth || !link) {
+    return;
+  }
+  if (isAzit(trackerName)) {
+    if (getAzitItem(trackerName, link.id)) {
+      await sendToSite(trackerName);
+      const still = getAzitItem(trackerName, link.id);
+      if (still) {
+        throw new Error(
+          still.error ?? getString('trackingScreen.waiting.notSent'),
+        );
+      }
+      return;
+    }
+    await refreshEntry(novelId, trackerName);
     return;
   }
   if (getWaitingFor({ novelId, trackerName })) {
@@ -88,49 +124,93 @@ export const unlinkNovel = async (
   removeLink(novelId, trackerName);
 };
 
-/** The title an Azilist site has for a novel, found by its AniList id, its page or its name. */
-const lookUpNovel = async (novelId: number, name: AzitName) => {
-  const auth = getTrackerAuths()[name] as AzitAuth | undefined;
+/** What a novel is found by on an Azilist site: its AniList id, its page or its name. */
+const toQuery = (novelId: number): AzitTitleQuery | undefined => {
   const novel = getNovelById(novelId);
-  if (!auth || !novel) {
+  if (!novel) {
     return undefined;
   }
   const { novelUrl } = getNovelPage(novel);
-  const entry = await lookupInAzit(auth, {
+  return {
     title: novel.name,
     anilist_id: getAniListId(novelId),
     home_url: novelUrl,
     url: novelUrl,
-  });
+  };
+};
+
+/** The title an Azilist site has for a novel. */
+const lookUpNovel = async (novelId: number, name: AzitName) => {
+  const auth = getTrackerAuths()[name] as AzitAuth | undefined;
+  const query = toQuery(novelId);
+  if (!auth || !query) {
+    return undefined;
+  }
+  const entry = await lookupInAzit(auth, query);
   return entry && { inLibrary: entry.in_library, link: toLink(entry, auth) };
 };
 
-/**
- * Links a novel to the title an Azilist site has for it. Nothing is created nor
- * changed there.
- */
-export const findInAzit = async (
+type Found = 'linked' | 'missing' | 'skipped';
+
+const canLink = (novelId: number, name: AzitName) =>
+  !isLinked(novelId, name) && !!getTrackerAuths()[name];
+
+/** Links a novel to the title found for it, if that one is in the library. */
+const linkFound = (
   novelId: number,
-  name: AzitName = 'Azit',
-): Promise<'linked' | 'missing' | 'skipped'> => {
-  if (
-    isLinked(novelId, name) ||
-    !getTrackerAuths()[name] ||
-    !getNovelById(novelId)
-  ) {
-    return 'skipped';
-  }
-  const found = await lookUpNovel(novelId, name);
+  name: AzitName,
+  entry: AzitEntry | null,
+  auth: AzitAuth,
+): Found => {
   // A title known to Azilist but not in the library is not one being tracked.
-  if (!found?.inLibrary) {
+  if (!entry?.in_library) {
+    noteMissing(name, novelId);
     return 'missing';
   }
   // It can have been linked by hand, or the site disconnected, meanwhile.
-  if (isLinked(novelId, name) || !getTrackerAuths()[name]) {
+  if (!canLink(novelId, name)) {
     return 'skipped';
   }
-  saveLink(novelId, name, found.link);
+  saveLink(
+    novelId,
+    name,
+    withWaitingChanges(name, toLink(entry, auth) as TrackLink),
+  );
   return 'linked';
+};
+
+/**
+ * Links novels to the titles an Azilist site has for them, looked for in one
+ * request (`MAX_LOOKUPS` at most). Nothing is created nor changed there.
+ */
+export const findManyInAzit = async (
+  novelIds: number[],
+  name: AzitName = 'Azit',
+): Promise<Found[]> => {
+  const auth = getTrackerAuths()[name] as AzitAuth | undefined;
+  const queries = novelIds.map(id =>
+    canLink(id, name) ? toQuery(id) : undefined,
+  );
+  const wanted = queries.filter(query => query !== undefined);
+  const entries =
+    auth && wanted.length ? await lookupManyInAzit(auth, wanted) : [];
+  return novelIds.map((id, index) =>
+    queries[index]
+      ? linkFound(id, name, entries.shift() ?? null, auth!)
+      : 'skipped',
+  );
+};
+
+/** The same for one novel. */
+export const findInAzit = async (
+  novelId: number,
+  name: AzitName = 'Azit',
+): Promise<Found> => {
+  const auth = getTrackerAuths()[name] as AzitAuth | undefined;
+  const query = canLink(novelId, name) ? toQuery(novelId) : undefined;
+  return auth && query
+    ? linkFound(novelId, name, await lookupInAzit(auth, query), auth)
+    : 'skipped';
 };
 
 /**
@@ -164,7 +244,11 @@ export const autoLinkAzit = async (
   novelId: number,
   name: AzitName,
 ): Promise<boolean> => {
-  if (!isLinked(novelId, name) && trackSettings.autoLinkAzit.get()) {
+  if (
+    !isLinked(novelId, name) &&
+    !isKnownMissing(name, novelId) &&
+    trackSettings.autoLinkAzit.get()
+  ) {
     await findInAzit(novelId, name).catch(() => undefined);
   }
   return isLinked(novelId, name);

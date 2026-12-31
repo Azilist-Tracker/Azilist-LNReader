@@ -226,7 +226,7 @@ const toCandidates = (
 });
 
 const askPreview = (auth: AzitAuth, request: Record<string, unknown>) =>
-  callAzit<PagePreview>(auth, 'POST', '/api/tracking/page/preview', request);
+  callAzit<PagePreview>(auth, 'POST', '/pages/check?kind=series', request);
 
 /** What "Create in Azilist" would make of a novel. Nothing is saved. */
 export const prepareCreation = async (
@@ -334,7 +334,7 @@ export const createInAzit = async (
   const entry = await callAzit<AzitEntry>(
     auth,
     'POST',
-    '/api/tracking/page/create',
+    '/pages/apply?kind=series',
     {
       ...draft.request,
       title: form.title.trim(),

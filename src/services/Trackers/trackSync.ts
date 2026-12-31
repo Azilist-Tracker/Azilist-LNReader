@@ -3,6 +3,8 @@
  *
  * - a chapter read goes to every tracker the novel is linked to, and what a
  *   tracker could not receive waits for it (`sendUpdates.ts`, `waitingUpdates.ts`);
+ * - the Azilist sites get theirs as one list, and are read in one request
+ *   (`azitWaiting.ts`, `azitSync.ts`);
  * - opening a novel marks the chapters read elsewhere;
  * - a novel already in Azilist links itself, on each site that has it
  *   (`novelLinks.ts`).
@@ -21,6 +23,8 @@ import { getString } from '@i18n/translations';
 import { getTrackNumber } from '@utils/chapterEdition';
 import { showToast } from '@utils/showToast';
 import { getTrackerLabel } from './azitSites';
+import { OPENED_NOVEL_MAX_AGE, readSite, sendLater } from './azitSync';
+import { addEdit, withWaitingChanges } from './azitWaiting';
 import { getChaptersReadElsewhere, getLastReadNumber } from './chapterProgress';
 import { statusAfterChapterEdit } from './entryStatus';
 import type { TrackerName, UserListEntry } from './index';
@@ -54,13 +58,14 @@ export { getChaptersReadElsewhere, getLastReadNumber } from './chapterProgress';
 export { statusAfterChapterEdit, statusAfterReading } from './entryStatus';
 export {
   findInAzit,
+  findManyInAzit,
   linkNovel,
   refreshLink,
   suggestInAzit,
   unlinkNovel,
 } from './novelLinks';
 export { getNovelPage } from './novelPage';
-export { flushAllWaiting } from './sendUpdates';
+export { flushAllWaiting, flushOthersWaiting } from './sendUpdates';
 export { getWaiting, isOffline, type WaitingUpdate } from './waitingUpdates';
 
 /**
@@ -113,7 +118,8 @@ export const trackChaptersMarkedRead = async (
 
 /**
  * An entry changed in the tracking sheet, sent as it is (down too). Without an
- * answer it is kept and shown as changed; a refusal is thrown.
+ * answer it is kept and shown as changed; a refusal is thrown. For Azilist it is
+ * always kept first, and a refusal is said once it was sent.
  */
 export const editEntry = async (
   novelId: number,
@@ -131,11 +137,22 @@ export const editEntry = async (
       payload.status = status;
     }
   }
-  const novel = getNovelById(novelId);
+  const title = getNovelById(novelId)?.name ?? link.title;
+  if (isAzit(trackerName)) {
+    addEdit({ site: trackerName, novelId, title }, payload);
+    saveLink(novelId, trackerName, {
+      ...withWaitingChanges(trackerName, link),
+      ...((payload.progress ?? link.progress) < link.progress
+        ? { setBackFrom: Math.max(link.progress, link.setBackFrom ?? 0) }
+        : {}),
+    });
+    sendLater();
+    return;
+  }
   const update = withWaiting({
     novelId,
     trackerName,
-    title: novel?.name ?? link.title,
+    title,
     payload,
     onlyForward: false,
     edited: true,
@@ -169,8 +186,13 @@ const askTracker = async (
   novelId: number,
   trackerName: TrackerName,
 ): Promise<Answer | undefined> => {
-  if (isAzit(trackerName) && !(await autoLinkAzit(novelId, trackerName))) {
-    return undefined;
+  if (isAzit(trackerName)) {
+    // Read with every other novel, and what waits is already in the link.
+    const isRead =
+      (await autoLinkAzit(novelId, trackerName)) &&
+      (await readSite(trackerName, OPENED_NOVEL_MAX_AGE));
+    const known = isRead ? getLink(novelId, trackerName) : undefined;
+    return known && { trackerName, link: known };
   }
   const isWaiting = () => !!getWaitingFor({ novelId, trackerName });
   // What waits was not received yet: the tracker's answer would undo it.
@@ -260,7 +282,9 @@ export const syncNovel = async (novelId: number): Promise<number> => {
       markedIds.has(chapter.id) ? { ...chapter, unread: false } : chapter,
     ),
   );
-  const isBehind = (link: TrackLink) => link.progress < Math.floor(lastRead);
+  // Chapters read before the user took the progress back stay out of it.
+  const isBehind = (link: TrackLink) =>
+    link.progress < Math.floor(lastRead) && lastRead > (link.setBackFrom ?? 0);
   for (const { name, answer } of sites) {
     if (!asked.includes(name)) {
       void answer

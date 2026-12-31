@@ -80,6 +80,8 @@ export type UpdateContext = {
   title: string;
   /** A chapter was read: the progress never goes back. */
   onlyForward?: boolean;
+  /** When the change was made (Azilist): the newest one of each field wins. */
+  madeAt?: number;
   /** The page of the chapter read, of its novel, and the name of their site. */
   chapterUrl?: string;
   novelUrl?: string;

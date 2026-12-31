@@ -2,6 +2,7 @@ import { MMKVStorage, setMMKVObject } from '@utils/mmkv/mmkv';
 import { showToast } from '@utils/showToast';
 import { NovelStatus } from '@plugins/types';
 import { AzitError } from '../azit';
+import { forgetMissing } from '../azitSync';
 import type { TrackerName, UserListEntry } from '../index';
 import {
   getLink,
@@ -31,6 +32,7 @@ const mockGetChapterNumbers = jest.fn();
 const mockMarkChaptersRead = jest.fn();
 const mockDeleteChapters = jest.fn();
 const mockLookup = jest.fn();
+const mockLibrary = jest.fn();
 const mockSettings = jest.fn();
 const mockTrackers: Record<string, any> = {};
 
@@ -60,6 +62,7 @@ jest.mock('@plugins/pluginManager', () => ({
 jest.mock('../azit', () => ({
   ...jest.requireActual('../azit'),
   lookupInAzit: (...args: unknown[]) => mockLookup(...args),
+  readLibrary: (...args: unknown[]) => mockLibrary(...args),
 }));
 
 const NOVEL = 7;
@@ -101,9 +104,23 @@ const chapters = (numbers: number[], read = 0) =>
   }));
 /** What the trackers were sent, whatever their context. */
 const sentTo = (name: TrackerName) =>
-  mockTrackers[name].updateUserListEntry.mock.calls.map(
-    ([, payload]: [unknown, unknown]) => payload,
-  );
+  name === 'Azit'
+    ? mockTrackers.Azit.updateMany.mock.calls.flatMap(
+        ([updates]: [{ payload: unknown }[]]) =>
+          updates.map(({ payload }) => payload),
+      )
+    : mockTrackers[name].updateUserListEntry.mock.calls.map(
+        ([, payload]: [unknown, unknown]) => payload,
+      );
+/** What Azilist says of the novel when its library is read. */
+const inAzit = (progress: number, status = 'current') =>
+  mockLibrary.mockResolvedValue({
+    entries: [
+      { media_id: 42, title: 'Novel', status, progress: { chapter: progress } },
+    ],
+    ids: [42],
+    asOf: '2026-01-01T00:00:00Z',
+  });
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -119,6 +136,8 @@ beforeEach(() => {
   mockMarkChaptersRead.mockResolvedValue(undefined);
   mockDeleteChapters.mockResolvedValue(undefined);
   mockLookup.mockResolvedValue(null);
+  forgetMissing();
+  inAzit(0);
   mockSettings.mockReturnValue({});
   for (const name of ['AniList', 'Kitsu']) {
     mockTrackers[name] = {
@@ -128,10 +147,6 @@ beforeEach(() => {
   }
   mockTrackers.Azit = {
     getUserListEntry: jest.fn().mockResolvedValue(entry()),
-    updateUserListEntry: jest.fn(async (_id, payload) => ({
-      ...entry(),
-      ...payload,
-    })),
     updateMany: jest.fn(async (updates: any[]) =>
       updates.map(({ payload }) => ({ ...entry(), ...payload })),
     ),
@@ -147,6 +162,7 @@ describe('a chapter read', () => {
     link('Kitsu', { progress: 9 });
 
     await trackChapterRead(NOVEL, 5);
+    await flushAllWaiting();
 
     expect(sentTo('Azit')).toEqual([{ progress: 5, status: 'CURRENT' }]);
     expect(getLink(NOVEL, 'AniList')?.progress).toBe(5);
@@ -160,12 +176,14 @@ describe('a chapter read', () => {
 
     await trackChapterRead(NOVEL, 5);
 
-    expect(mockTrackers.Azit.updateUserListEntry.mock.calls[0][3]).toEqual({
+    await flushAllWaiting();
+    expect(mockTrackers.Azit.updateMany.mock.calls[0][0][0].context).toEqual({
       title: 'Novel',
       chapterUrl: 'https://site.test/novel/5',
       novelUrl: 'https://site.test/novel',
       siteName: 'Site',
       onlyForward: true,
+      madeAt: expect.any(Number),
     });
   });
 
@@ -198,6 +216,7 @@ describe('a chapter read', () => {
     });
 
     await trackChapterRead(NOVEL, 3);
+    await flushAllWaiting();
 
     expect(sentTo('Azit')[0]).toMatchObject({
       progress: 3,
@@ -239,10 +258,11 @@ describe('a tracker that is away', () => {
   });
 
   it('keeps the furthest chapter without holding the others back', async () => {
-    mockTrackers.Azit.updateUserListEntry.mockRejectedValue(offline());
+    mockTrackers.Azit.updateMany.mockRejectedValue(offline());
     await trackChapterRead(NOVEL, 5);
     await trackChapterRead(NOVEL, 6);
     await trackChapterRead(NOVEL, 2);
+    await flushAllWaiting();
 
     expect(getWaiting()).toEqual([
       expect.objectContaining({
@@ -258,36 +278,39 @@ describe('a tracker that is away', () => {
 
   it('waits when only what stands before the tracker answers', async () => {
     link('Azit');
-    mockTrackers.Azit.updateUserListEntry.mockRejectedValue(
+    mockTrackers.Azit.updateMany.mockRejectedValue(
       new AzitError('Bad gateway', 502),
     );
     await trackChapterRead(NOVEL, 5);
+    await flushAllWaiting();
     expect(getWaiting()).toMatchObject([
       { error: 'Bad gateway', failedAt: expect.any(Number) },
     ]);
   });
 
   it('is sent everything once it answers', async () => {
-    mockTrackers.Azit.updateUserListEntry.mockRejectedValue(offline());
+    mockTrackers.Azit.updateMany.mockRejectedValueOnce(offline());
     await trackChapterRead(NOVEL, 5);
+    expect(await flushAllWaiting()).toBe(0);
 
     expect(await flushAllWaiting()).toBe(1);
     expect(getWaiting()).toEqual([]);
     expect(getLink(NOVEL, 'Azit')?.progress).toBe(5);
-    expect(mockTrackers.Azit.updateMany.mock.calls[0][0]).toEqual([
+    expect(mockTrackers.Azit.updateMany.mock.calls[1][0]).toEqual([
       {
-        id: 42,
+        id: '42',
         payload: { progress: 5, status: 'CURRENT' },
-        context: { title: 'Novel', onlyForward: true },
+        context: expect.objectContaining({ title: 'Novel', onlyForward: true }),
       },
     ]);
   });
 
   it('keeps only what it refuses, and says why', async () => {
-    mockTrackers.Azit.updateUserListEntry.mockRejectedValue(
+    mockTrackers.Azit.updateMany.mockResolvedValue([
       new AzitError('Paused', 423),
-    );
+    ]);
     await trackChapterRead(NOVEL, 5);
+    await flushAllWaiting();
     expect(showToast).toHaveBeenCalledWith('Azilist: Paused');
 
     mockTrackers.Azit.updateMany.mockResolvedValue([
@@ -298,7 +321,6 @@ describe('a tracker that is away', () => {
   });
 
   it('forgets what waits for a novel that was unlinked', async () => {
-    mockTrackers.Azit.updateUserListEntry.mockRejectedValue(offline());
     await trackChapterRead(NOVEL, 5);
     await unlinkNovel(NOVEL, 'Azit', true);
 
@@ -338,37 +360,53 @@ describe('an entry changed by hand', () => {
     link('Azit', { status: 'COMPLETED', progress: 10, totalChapters: 10 });
 
     await editEntry(NOVEL, 'Azit', { progress: 4 });
+    await flushAllWaiting();
 
     expect(sentTo('Azit')).toEqual([{ progress: 4, status: 'CURRENT' }]);
     expect(
-      mockTrackers.Azit.updateUserListEntry.mock.calls[0][3],
+      mockTrackers.Azit.updateMany.mock.calls[0][0][0].context,
     ).toMatchObject({ onlyForward: false });
   });
 
   it('waits when the tracker is away, and throws when it refuses', async () => {
-    logIn('Azit');
-    link('Azit', { progress: 3 });
-    mockTrackers.Azit.updateUserListEntry.mockRejectedValueOnce(offline());
-    await editEntry(NOVEL, 'Azit', { score: 90 });
-    expect(getLink(NOVEL, 'Azit')?.score).toBe(90);
+    logIn('Kitsu');
+    link('Kitsu', { progress: 3 });
+    mockTrackers.Kitsu.updateUserListEntry.mockRejectedValueOnce(offline());
+    await editEntry(NOVEL, 'Kitsu', { score: 90 });
+    expect(getLink(NOVEL, 'Kitsu')?.score).toBe(90);
     expect(getWaiting()).toHaveLength(1);
 
     // The chapter read next takes the score with it.
     await trackChapterRead(NOVEL, 4);
-    expect(sentTo('Azit').at(-1)).toEqual({
+    expect(sentTo('Kitsu').at(-1)).toEqual({
       score: 90,
       progress: 4,
       status: 'CURRENT',
     });
     expect(getWaiting()).toEqual([]);
 
-    mockTrackers.Azit.updateUserListEntry.mockRejectedValueOnce(
+    mockTrackers.Kitsu.updateUserListEntry.mockRejectedValueOnce(
       new AzitError('Gone', 404),
     );
-    await expect(editEntry(NOVEL, 'Azit', { score: 50 })).rejects.toThrow(
+    await expect(editEntry(NOVEL, 'Kitsu', { score: 50 })).rejects.toThrow(
       'Gone',
     );
+    expect(getLink(NOVEL, 'Kitsu')?.score).toBe(90);
+  });
+
+  it('is kept for Azilist, shown at once, and says when it is refused', async () => {
+    logIn('Azit');
+    link('Azit', { progress: 3 });
+    mockTrackers.Azit.updateMany.mockResolvedValueOnce([
+      new AzitError('Gone', 404),
+    ]);
+    await editEntry(NOVEL, 'Azit', { score: 90 });
     expect(getLink(NOVEL, 'Azit')?.score).toBe(90);
+    expect(showToast).not.toHaveBeenCalled();
+
+    await flushAllWaiting();
+    expect(showToast).toHaveBeenCalledWith('Azilist: Gone');
+    expect(getWaiting()).toMatchObject([{ error: 'Gone' }]);
   });
 });
 
@@ -379,19 +417,15 @@ describe('opening a novel', () => {
   });
 
   it('marks the chapters read elsewhere', async () => {
-    mockTrackers.Azit.getUserListEntry.mockResolvedValue(
-      entry({ progress: 2 }),
-    );
+    inAzit(2);
     expect(await syncNovel(NOVEL)).toBe(2);
     expect(mockMarkChaptersRead).toHaveBeenCalledWith([1, 2]);
     expect(mockDeleteChapters).not.toHaveBeenCalled();
-    expect(mockTrackers.Azit.updateUserListEntry).not.toHaveBeenCalled();
+    expect(getWaiting()).toEqual([]);
   });
 
   it('deletes their downloads only when both settings ask for it', async () => {
-    mockTrackers.Azit.getUserListEntry.mockResolvedValue(
-      entry({ progress: 2 }),
-    );
+    inAzit(2);
     mockSettings.mockReturnValue({
       deleteAfterMarkedRead: true,
       deleteAfterAutoMarkedRead: true,
@@ -407,23 +441,38 @@ describe('opening a novel', () => {
   it('sends the chapters the tracker is missing', async () => {
     mockGetChapterNumbers.mockResolvedValue(chapters([1, 2, 3], 2));
     expect(await syncNovel(NOVEL)).toBe(0);
+    await flushAllWaiting();
     expect(sentTo('Azit')).toEqual([{ progress: 2, status: 'CURRENT' }]);
   });
 
+  it('leaves the chapters alone once they were set back by hand', async () => {
+    link('Azit', { progress: 3 });
+    inAzit(3);
+    mockGetChapterNumbers.mockResolvedValue(chapters([1, 2, 3, 4], 3));
+    await editEntry(NOVEL, 'Azit', { progress: 1 });
+    await flushAllWaiting();
+    inAzit(1);
+    MMKVStorage.remove('AZIT_LIBRARY_Azit');
+    await syncNovel(NOVEL);
+    expect(getWaiting()).toEqual([]);
+    expect(getLink(NOVEL, 'Azit')?.progress).toBe(1);
+
+    // Reading on counts again.
+    await trackChapterRead(NOVEL, 2);
+    expect(getWaiting()).toMatchObject([{ payload: { progress: 2 } }]);
+  });
+
   it('changes nothing for a planned entry, when turned off, or offline', async () => {
-    mockTrackers.Azit.getUserListEntry.mockResolvedValue(
-      entry({ progress: 2, status: 'PLANNING' }),
-    );
+    inAzit(2, 'planning');
     expect(await syncNovel(NOVEL)).toBe(0);
 
-    mockTrackers.Azit.getUserListEntry.mockResolvedValue(
-      entry({ progress: 2 }),
-    );
+    inAzit(2);
     trackSettings.syncFromTrackers.set(false);
     expect(await syncNovel(NOVEL)).toBe(0);
     trackSettings.syncFromTrackers.set(true);
 
-    mockTrackers.Azit.getUserListEntry.mockRejectedValue(offline());
+    mockLibrary.mockRejectedValue(offline());
+    MMKVStorage.remove('AZIT_LIBRARY_Azit');
     expect(await syncNovel(NOVEL)).toBe(0);
     expect(mockMarkChaptersRead).not.toHaveBeenCalled();
   });
@@ -434,10 +483,12 @@ describe('chapters marked read by hand', () => {
     logIn('Azit');
     link('Azit');
     await trackChaptersMarkedRead(NOVEL, [1, 2]);
+    await flushAllWaiting();
     expect(sentTo('Azit')).toEqual([{ progress: 2, status: 'CURRENT' }]);
 
     trackSettings.updateOnMarkRead.set(false);
     await trackChaptersMarkedRead(NOVEL, [3]);
+    await flushAllWaiting();
     expect(sentTo('Azit')).toHaveLength(1);
   });
 });
@@ -500,7 +551,6 @@ it('tells a tracker that is away from one that refuses', () => {
 it('drops what waited for the title a novel was linked to before', async () => {
   logIn('Azit');
   link('Azit');
-  mockTrackers.Azit.updateUserListEntry.mockRejectedValue(offline());
   await trackChapterRead(NOVEL, 5);
   expect(getWaiting()).toHaveLength(1);
 

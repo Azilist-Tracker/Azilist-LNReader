@@ -17,6 +17,7 @@ import {
   testSite,
   turnSite,
 } from '../azitSites';
+import { forgetMissing } from '../azitSync';
 import { linkLibraryToAzit } from '../linkLibrary';
 import { getShownList } from '../readingList';
 import {
@@ -43,7 +44,6 @@ const mockMarkChaptersRead = jest.fn();
 const mockLibrary = jest.fn();
 
 jest.mock('@utils/showToast', () => ({ showToast: jest.fn() }));
-jest.mock('@utils/sleep', () => ({ sleep: jest.fn() }));
 jest.mock('@database/queries/LibraryQueries', () => ({
   getLibraryNovelsFromDb: () => mockLibrary(),
 }));
@@ -91,6 +91,12 @@ type FakeSite = {
 let home: FakeSite;
 let friend: FakeSite;
 let hosts: Record<string, FakeSite>;
+/** Requests to a silent site: they end when their time is up. */
+let hanging: (() => void)[] = [];
+const speakAgain = (site: FakeSite) => {
+  site.state = undefined;
+  hanging.splice(0).forEach(giveUp => giveUp());
+};
 
 const json = (body: unknown, status = 200) =>
   ({
@@ -123,7 +129,9 @@ const fakeFetch = async (address: string, init: any): Promise<Response> => {
   const host = typed.toLowerCase().replace(/:80$/, '');
   const site = hosts[host];
   if (site?.state === 'silent') {
-    return new Promise(() => {});
+    return new Promise((_, reject) => {
+      hanging.push(() => reject(new Error('Aborted')));
+    });
   }
   if (!site || site.state === 'down') {
     throw new TypeError('Network request failed');
@@ -132,34 +140,40 @@ const fakeFetch = async (address: string, init: any): Promise<Response> => {
     return json({ detail: 'no' }, 401);
   }
   const body = init.body ? JSON.parse(init.body) : undefined;
-  if (path === '/api/devices/me') {
+  if (path === '/api/v1/devices/me') {
     const { username, instance_id } = site;
     return json({ ok: true, username, instance_id });
   }
-  if (path === '/api/tracking/lookup') {
-    const id = Object.keys(site.titles)
-      .map(Number)
-      .find(key => site.titles[key].anilist_id === body.anilist_id);
-    return json(body.anilist_id && id ? entryOf(site, id) : null);
-  }
-  if (path === '/api/tracking/progress/batch') {
+  if (path === '/api/v1/media/lookup') {
     return json({
-      results: body.updates.map((update: any) => ({
-        ok: true,
-        entry: write(site, update),
-      })),
+      results: body.titles.map(({ anilist_id }: any) => {
+        const id = Object.keys(site.titles)
+          .map(Number)
+          .find(key => site.titles[key].anilist_id === anilist_id);
+        return anilist_id && id ? entryOf(site, id) : null;
+      }),
     });
   }
-  if (path === '/api/tracking/progress') {
-    const entry = write(site, body);
-    return entry ? json(entry) : json({}, 404);
+  if (path === '/api/v1/entries') {
+    return json({
+      results: body.changes.map((change: any) => {
+        const entry = write(site, change);
+        return entry
+          ? { ok: true, entry }
+          : { ok: false, error: 'gone', status: 404 };
+      }),
+    });
   }
-  if (path === '/api/tracking/reading/novels') {
-    return json([
-      { media_id: Object.keys(site.titles)[0], title: 'T', progress: 1 },
-    ]);
+  if (path.startsWith('/api/v1/entries?')) {
+    const ids = Object.keys(site.titles).map(Number);
+    return json({
+      entries: ids.map(id => entryOf(site, id)),
+      next: null,
+      as_of: '2026-01-01T00:00:00Z',
+      media_ids: ids,
+    });
   }
-  const id = Number(/entry\/(\d+)$/.exec(path)?.[1]);
+  const id = Number(/media\/(\d+)\/entry$/.exec(path)?.[1]);
   return site.titles[id] ? json(entryOf(site, id)) : json({}, 404);
 };
 
@@ -193,6 +207,8 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 20));
 beforeEach(() => {
   jest.clearAllMocks();
   MMKVStorage.clearAll();
+  forgetMissing();
+  hanging = [];
   home = {
     instance_id: 'aaa',
     username: 'reader',
@@ -222,6 +238,7 @@ describe('the site linked before', () => {
     linkTo('Azit', 42);
     home.state = 'down';
     await trackChapterRead(NOVEL, 3);
+    await flushAllWaiting();
     expect(getWaiting()).toHaveLength(1);
     expect(getAzitSites()).toMatchObject([
       { name: 'Azit', label: HOME, isOn: true, isMain: true },
@@ -326,6 +343,7 @@ describe('two sites', () => {
 
   it('both get a chapter read, each with its own id', async () => {
     await trackChapterRead(NOVEL, 5);
+    await flushAllWaiting();
     expect(home.writes).toEqual([{ media_id: 42, chapter: 5 }]);
     expect(friend.writes).toEqual([{ media_id: 9, chapter: 5 }]);
   });
@@ -333,6 +351,7 @@ describe('two sites', () => {
   it('go on without the one that is down, which catches up alone', async () => {
     home.state = 'down';
     await trackChapterRead(NOVEL, 5);
+    await flushAllWaiting();
     expect(friend.writes).toEqual([{ media_id: 9, chapter: 5 }]);
     expect(getWaiting()).toMatchObject([
       { trackerName: 'Azit', payload: { progress: 5 } },
@@ -351,12 +370,17 @@ describe('two sites', () => {
     await unlinkNovel(NOVEL, 'Azit');
     void trackChapterRead(NOVEL, 5);
     await settle();
+    void flushAllWaiting();
+    await settle();
     expect(friend.writes).toEqual([{ media_id: 9, chapter: 5 }]);
+    speakAgain(home);
+    await settle();
   });
 
   it('say which one refuses', async () => {
     friend.token = 'revoked';
     await trackChapterRead(NOVEL, 5);
+    await flushAllWaiting();
     expect(home.writes).toHaveLength(1);
     expect(showToast).toHaveBeenCalledTimes(1);
     expect(showToast).toHaveBeenCalledWith(
@@ -367,6 +391,7 @@ describe('two sites', () => {
   it('leave out the one turned off, whose login stays', async () => {
     turnSite('Azit', false);
     await trackChapterRead(NOVEL, 5);
+    await flushAllWaiting();
     expect(home.writes).toEqual([]);
     expect(getAzitSites()).toMatchObject([
       { name: 'Azit', isOn: false, isMain: false },
@@ -374,6 +399,7 @@ describe('two sites', () => {
     ]);
     turnSite('Azit', true);
     await trackChapterRead(NOVEL, 6);
+    await flushAllWaiting();
     expect(home.writes).toEqual([{ media_id: 42, chapter: 6 }]);
   });
 
@@ -424,11 +450,13 @@ describe('two sites', () => {
     expect(await getShownList('Azit')).toMatchObject({ from: 'Azit' });
 
     home.state = 'down';
+    // Opened again later: what was read of the sites is no longer fresh.
+    MMKVStorage.remove('AZIT_LIBRARY_Azit');
     expect(await syncNovel(NOVEL)).toBe(4);
     MMKVStorage.remove('TRACK_READING_LIST_Azit');
     expect(await getShownList('Azit')).toMatchObject({
       from: other,
-      entries: [{ id: '9' }],
+      entries: [{ id: 42 }, { id: 9 }],
     });
   });
 
@@ -439,11 +467,14 @@ describe('two sites', () => {
     ]);
     friend.state = 'silent';
     expect(await syncNovel(NOVEL)).toBe(0);
+    void flushAllWaiting();
+    await settle();
     expect(home.writes).toEqual([{ media_id: 42, chapter: 2 }]);
 
-    friend.state = undefined;
+    speakAgain(friend);
     await syncNovel(NOVEL);
     await settle();
+    await flushAllWaiting();
     expect(friend.writes).toEqual([{ media_id: 9, chapter: 2 }]);
   });
 
@@ -472,7 +503,7 @@ describe('two sites', () => {
     const data = { fromAniList: true, unlinkAniList: true };
     const report = await linkLibraryToAzit(data, jest.fn());
     expect(report.sites).toMatchObject([
-      { name: `Azilist (${HOME})`, linked: 0, failed: { length: 3 } },
+      { name: `Azilist (${HOME})`, linked: 0, failed: { length: 5 } },
       { name: `Azilist (${FRIEND})`, linked: 5, failed: [] },
     ]);
     expect(getLink(1, 'AniList')).toBeDefined();

@@ -65,18 +65,14 @@ export const uploadCover = async (
       return undefined;
     }
     const form = new FormData();
+    form.append('kind', 'cover');
     // Expo's fetch reads the file through `bytes`: it refuses React Native's `uri`.
     form.append('file', {
       name: `cover.${type.extension}`,
       type: type.mimeType,
       bytes: () => new File(uri).bytes(),
     } as unknown as Blob);
-    const image = await callAzit<{ id: number }>(
-      auth,
-      'POST',
-      '/api/tracking/images',
-      form,
-    );
+    const image = await callAzit<{ id: number }>(auth, 'POST', '/images', form);
     return image.id;
   } catch {
     return undefined;

@@ -19,7 +19,11 @@ export const isAzit = (name: string): name is AzitName =>
   name === 'Azit' || name.startsWith('Azit-');
 
 /** A novel's title on a tracker, and its entry there. */
-export type TrackLink = SearchResult & UserListEntry;
+export type TrackLink = SearchResult &
+  UserListEntry & {
+    /** The chapters read when the user took them back by hand (Azilist). */
+    setBackFrom?: number;
+  };
 
 const getLinkKey = (novelId: number | 'NO_ID', trackerName: TrackerName) =>
   `${TRACKED_NOVEL_PREFIX}_${novelId}_${trackerName}`;

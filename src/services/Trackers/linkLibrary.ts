@@ -1,6 +1,6 @@
 /**
- * Links the novels of the library to the titles Azilist has for them, one at a
- * time on each site. Linking only: nothing is created nor changed in Azilist or
+ * Links the novels of the library to the titles Azilist has for them, looked for
+ * together in as few requests as each site allows. Linking only: nothing is created nor changed in Azilist or
  * on AniList.
  */
 import { getLibraryNovelsFromDb } from '@database/queries/LibraryQueries';
@@ -10,14 +10,11 @@ import type {
   TaskProgressUpdater,
 } from '@services/backgroundTasks/contracts';
 import { setMMKVObject } from '@utils/mmkv/mmkv';
-import { sleep } from '@utils/sleep';
+import { MAX_LOOKUPS } from './azit';
 import { getTrackerLabel } from './azitSites';
-import type { AzitName } from './index';
 import { getAzitNames, isLinked } from './trackLinks';
-import { findInAzit, isOffline, unlinkNovel } from './trackSync';
+import { findManyInAzit, isOffline, unlinkNovel } from './trackSync';
 
-/** Azilist is a small server: a library is not thrown at it at once. */
-const PAUSE_MS = 750;
 export const LINK_REPORT_KEY = 'AZIT_LINK_REPORT';
 
 type NamedNovel = { id: number; name: string };
@@ -34,7 +31,7 @@ export type LinkReport = SiteReport & {
 };
 
 /**
- * The background task `LINK_AZIT`. The report is saved after each novel, so it
+ * The background task `LINK_AZIT`. The report is saved after each request, so it
  * is there even when the task is stopped. Fails only when no site answers.
  */
 export const linkLibraryToAzit = async (
@@ -93,37 +90,38 @@ export const linkLibraryToAzit = async (
   };
 
   const linkTo = async ({ name, novels, report }: (typeof jobs)[number]) => {
-    let unanswered = 0;
-    for (const [index, novel] of novels.entries()) {
-      const { id } = novel;
+    for (let start = 0; start < novels.length; start += MAX_LOOKUPS) {
+      const asked = novels.slice(start, start + MAX_LOOKUPS);
       setMeta(meta => ({
         ...meta,
         isRunning: true,
         progress: done / total,
-        progressText: novel.name,
+        progressText: asked[0].name,
       }));
-      if (index) {
-        await sleep(PAUSE_MS);
-      }
       try {
-        const result = await find(id, name);
-        unanswered = 0;
-        if (result === 'linked') {
-          report.linked++;
-        } else if (result === 'missing') {
-          report.missing.push({ id, name: novel.name });
+        const results = await findManyInAzit(
+          asked.map(novel => novel.id),
+          name,
+        );
+        for (const [index, novel] of asked.entries()) {
+          if (results[index] === 'linked') {
+            report.linked++;
+          } else if (results[index] === 'missing') {
+            report.missing.push({ id: novel.id, name: novel.name });
+          }
+          await onAnswer(novel.id, results[index] === 'linked');
         }
-        await onAnswer(id, result === 'linked');
       } catch (error) {
-        report.failed.push({ id, name: novel.name });
-        unanswered = isOffline(error) ? unanswered + 1 : 0;
-        if (unanswered >= 3) {
+        report.failed.push(
+          ...asked.map(({ id, name: title }) => ({ id, name: title })),
+        );
+        if (isOffline(error)) {
           // Azilist is off: running it again goes on from here.
-          done += novels.length - index - 1;
+          done += novels.length - start - asked.length;
           throw error;
         }
       } finally {
-        done++;
+        done += asked.length;
         setMMKVObject(LINK_REPORT_KEY, getReport());
       }
     }
@@ -149,6 +147,3 @@ export const linkLibraryToAzit = async (
   }));
   return report;
 };
-
-const find = (novelId: number, name: AzitName) =>
-  name === 'Azit' ? findInAzit(novelId) : findInAzit(novelId, name);

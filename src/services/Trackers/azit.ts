@@ -34,7 +34,12 @@ export type AzitAuth = AuthenticationResult<AzitAuthMeta>;
 
 /** The id of the "Create in Azilist" search result. */
 export const AZIT_CREATE_PREFIX = 'create:';
+const API = '/api/v1';
 const TIMEOUT_MS = 20_000;
+/** What each title of a long list adds to that: a small server takes them one by one. */
+const TIMEOUT_PER_TITLE_MS = 500;
+/** The longest address Azilist takes: a longer one would refuse the whole list it is in. */
+const MAX_URL_LENGTH = 1000;
 
 export type AzitEntryStatus =
   | 'current'
@@ -76,7 +81,7 @@ export function normalizeServer(address: string): string {
   return /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
 }
 
-/** Azilist gives its own pictures as paths (`/api/images/...`). */
+/** Azilist gives its own pictures as paths, used as they are. */
 export const absoluteUrl = (url: string | null | undefined, server: string) =>
   !url ? '' : url.startsWith('/') ? `${server}${url}` : url;
 
@@ -96,7 +101,7 @@ const errorMessage = (status: number, detail: unknown) => {
 };
 
 /**
- * Asks a site. A refusal is an `AzitError`; no answer is the error of `fetch`,
+ * Asks a site, at an address of its API (`/entries`). A refusal is an `AzitError`; no answer is the error of `fetch`,
  * which tells the two apart (see `isOffline`).
  */
 export async function callAzit<T>(
@@ -104,13 +109,17 @@ export async function callAzit<T>(
   method: string,
   path: string,
   body?: unknown,
+  titles = 0,
 ): Promise<T> {
   const controller = new AbortController();
   // A server that is off can leave a request hanging for minutes.
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(
+    () => controller.abort(),
+    TIMEOUT_MS + titles * TIMEOUT_PER_TITLE_MS,
+  );
   try {
     const isForm = body instanceof FormData;
-    const response = await fetch(`${auth.meta!.server}${path}`, {
+    const response = await fetch(`${auth.meta!.server}${API}${path}`, {
       method,
       signal: controller.signal,
       headers: {
@@ -143,7 +152,7 @@ export const whoAmI = async (auth: Pick<AzitAuth, 'accessToken' | 'meta'>) => {
     ok?: boolean;
     username?: string | null;
     instance_id?: string | null;
-  }>(auth, 'GET', '/api/devices/me');
+  }>(auth, 'GET', '/devices/me');
   if (!me?.ok) {
     throw new Error(getString('azit.errors.token'));
   }
@@ -225,16 +234,81 @@ export type AzitTitleQuery = {
   home_url?: string;
 };
 
-/** The title of the library this novel is, or null. Nothing is written. */
-export const lookupInAzit = async (auth: AzitAuth, query: AzitTitleQuery) => {
-  const entry = await callAzit<AzitEntry | null>(
+/** The most titles looked for in one request. */
+export const MAX_LOOKUPS = 200;
+
+/**
+ * The titles of the library these novels are, in their order, or null. Nothing
+ * is written. `MAX_LOOKUPS` at most.
+ */
+export const lookupManyInAzit = async (
+  auth: AzitAuth,
+  queries: AzitTitleQuery[],
+): Promise<(AzitEntry | null)[]> => {
+  const { results } = await callAzit<{ results: (AzitEntry | null)[] }>(
     auth,
     'POST',
-    '/api/tracking/lookup',
-    { ...query, kind: 'novel' },
+    '/media/lookup',
+    {
+      titles: queries.map(query => ({
+        ...query,
+        title: toTitle(query.title),
+        url: fitUrl(query.url),
+        home_url: fitUrl(query.home_url),
+        kind: 'novel',
+      })),
+    },
+    queries.length,
   );
-  return entry?.media_id ? entry : null;
+  return results.map(entry => (entry?.media_id ? entry : null));
 };
+
+/** The same for one novel. */
+export const lookupInAzit = async (auth: AzitAuth, query: AzitTitleQuery) =>
+  (await lookupManyInAzit(auth, [query]))[0] ?? null;
+
+/** The novels of the user's library there, whole or what changed `since`. */
+export const readLibrary = async (
+  auth: AzitAuth,
+  {
+    since,
+    status,
+    withIds,
+  }: { since?: string; status?: AzitEntryStatus; withIds?: boolean },
+) => {
+  const entries: AzitEntry[] = [];
+  let ids: number[] | undefined;
+  let asOf: string | undefined;
+  let next: number | null = null;
+  do {
+    const query = [
+      'kinds=novel',
+      status && `status=${status}`,
+      since && `changed_since=${encodeURIComponent(since)}`,
+      withIds && !asOf && 'with_ids=true',
+      next && `after=${next}`,
+    ]
+      .filter(Boolean)
+      .join('&');
+    const part: {
+      entries: AzitEntry[];
+      next: number | null;
+      as_of: string;
+      media_ids: number[] | null;
+    } = await callAzit(auth, 'GET', `/entries?${query}`);
+    entries.push(...part.entries);
+    ids ??= part.media_ids ?? undefined;
+    // The first part's: what changes while the others are read is read again.
+    asOf ??= part.as_of;
+    next = part.next;
+  } while (next);
+  return { entries, ids, asOf };
+};
+
+const toTitle = (title: string | undefined) =>
+  (title?.trim() || 'Novel').slice(0, 400);
+const fitUrl = (url: string | undefined) =>
+  url && url.length <= MAX_URL_LENGTH ? url : undefined;
 
 /** The body of an update: a field left undefined is not sent, so it stays as it is. */
 const toWrite = (
@@ -243,7 +317,7 @@ const toWrite = (
   context: UpdateContext | undefined,
 ) => ({
   media_id: Number(id),
-  title: (context?.title || 'Novel').slice(0, 400),
+  title: toTitle(context?.title),
   kind: 'novel',
   create_if_missing: false,
   only_forward: !!context?.onlyForward,
@@ -260,10 +334,42 @@ const toWrite = (
   ...(payload.finishedOn === undefined
     ? {}
     : { finished_on: payload.finishedOn || null }),
-  url: context?.chapterUrl,
-  home_url: context?.novelUrl,
-  link_label: context?.siteName,
+  url: fitUrl(context?.chapterUrl),
+  home_url: fitUrl(context?.novelUrl),
+  link_label: context?.siteName?.slice(0, 100),
+  made_at: context?.madeAt && new Date(context.madeAt).toISOString(),
 });
+
+/** The most changes in one request. */
+export const MAX_CHANGES = 500;
+
+type ChangeResult =
+  | { ok: true; entry: AzitEntry }
+  | { ok: false; error: string; status: number };
+
+/** Changes in one request, each answered on its own. */
+const sendChanges = async (auth: AzitAuth, changes: unknown[]) => {
+  const { results } = await callAzit<{ results: ChangeResult[] }>(
+    auth,
+    'POST',
+    '/entries',
+    { changes },
+    changes.length,
+  );
+  return results.map(result =>
+    result.ok
+      ? toLink(result.entry, auth)
+      : new AzitError(errorMessage(result.status, result.error), result.status),
+  );
+};
+
+const sendChange = async (auth: AzitAuth, change: unknown) => {
+  const [answer] = await sendChanges(auth, [change]);
+  if (answer instanceof Error) {
+    throw answer;
+  }
+  return answer;
+};
 
 export const azitTracker: Tracker<AzitAuthMeta> = {
   // The login is a form (address + token), see `authenticateWithCredentials`.
@@ -274,7 +380,7 @@ export const azitTracker: Tracker<AzitAuthMeta> = {
     const page = await callAzit<{ items: AzitMedia[] }>(
       auth,
       'GET',
-      `/api/media?search=${encodeURIComponent(search)}&per_page=25`,
+      `/media?search=${encodeURIComponent(search)}&per_page=25`,
     );
     return [
       ...page.items.map(item => ({
@@ -294,86 +400,43 @@ export const azitTracker: Tracker<AzitAuthMeta> = {
   },
 
   getUserListEntry: async (id, auth) =>
-    toLink(
-      await callAzit<AzitEntry>(auth, 'GET', `/api/tracking/entry/${id}`),
-      auth,
-    ),
+    toLink(await callAzit<AzitEntry>(auth, 'GET', `/media/${id}/entry`), auth),
 
   linkEntry: async (id, auth) => {
-    const entry = await callAzit<AzitEntry>(
-      auth,
-      'GET',
-      `/api/tracking/entry/${id}`,
-    );
+    const entry = await callAzit<AzitEntry>(auth, 'GET', `/media/${id}/entry`);
     if (entry.in_library) {
       return toLink(entry, auth);
     }
     // In Azilist's catalogue but not in the library yet: picking it adds it.
-    const added = await callAzit<AzitEntry>(
-      auth,
-      'POST',
-      '/api/tracking/progress',
-      {
-        media_id: entry.media_id,
-        title: entry.title,
-        kind: 'novel',
-        create_if_missing: true,
-      },
-    );
-    return toLink(added, auth);
-  },
-
-  updateUserListEntry: async (id, payload, auth, context) =>
-    toLink(
-      await callAzit<AzitEntry>(
-        auth,
-        'POST',
-        '/api/tracking/progress',
-        toWrite(id, payload, context),
-      ),
-      auth,
-    ),
-
-  updateMany: async (updates, auth) => {
-    const { results } = await callAzit<{
-      results: (
-        | { ok: true; entry: AzitEntry }
-        | { ok: false; error: string; status: number }
-      )[];
-    }>(auth, 'POST', '/api/tracking/progress/batch', {
-      updates: updates.map(({ id, payload, context }) =>
-        toWrite(id, payload, context),
-      ),
+    return sendChange(auth, {
+      media_id: entry.media_id,
+      title: entry.title,
+      kind: 'novel',
+      create_if_missing: true,
     });
-    return results.map(result =>
-      result.ok
-        ? toLink(result.entry, auth)
-        : new AzitError(
-            errorMessage(result.status, result.error),
-            result.status,
-          ),
-    );
   },
+
+  updateUserListEntry: (id, payload, auth, context) =>
+    sendChange(auth, toWrite(id, payload, context)),
+
+  updateMany: (updates, auth) =>
+    sendChanges(
+      auth,
+      updates.map(({ id, payload, context }) => toWrite(id, payload, context)),
+    ),
 
   // The title stays in Azilist's catalogue.
   removeEntry: (id, auth) =>
-    callAzit<void>(auth, 'DELETE', `/api/tracking/entry/${id}`),
+    callAzit<void>(auth, 'DELETE', `/media/${id}/entry`),
 
   getReadingList: async auth => {
-    const titles = await callAzit<
-      {
-        media_id: number;
-        title: string;
-        cover_url: string | null;
-        progress: number;
-      }[]
-    >(auth, 'GET', '/api/tracking/reading/novels');
-    return titles.map(title => ({
-      id: title.media_id,
-      title: title.title,
-      coverImage: absoluteUrl(title.cover_url, auth.meta!.server),
-      progress: title.progress,
-    }));
+    const { entries } = await readLibrary(auth, { status: 'current' });
+    return entries
+      .map(entry => {
+        const { id, title, coverImage, progress } = toLink(entry, auth);
+        return { id: id!, title, coverImage, progress };
+      })
+      .sort((a, b) => a.title.localeCompare(b.title));
   },
 
   getEntryUrl: (id, auth) => `${auth.meta!.server}/media/${id}`,

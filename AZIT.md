@@ -51,7 +51,7 @@ The APK is `android/app/build/outputs/apk/release/app-release.apk`, one file for
    - **Server address**: the address the phone can reach, for example `http://192.168.1.10:8080` (`http://` is added
      if you leave it out). `localhost` won't work, because on the phone it means the phone itself.
    - **Device token**: the `azd_…` token.
-3. LNReader checks both with `GET /api/devices/me` before saving them. The library novels Azilist already has are then
+3. LNReader checks both with `GET /api/v1/devices/me` before saving them. The library novels Azilist already has are then
    linked in the background.
 
 The token is kept in the app's storage, like the logins of the other trackers. It does not expire: revoke it in Azilist
@@ -78,7 +78,7 @@ The switch turns a site off: nothing is sent to it nor read from it, and its log
   it by themselves if they have it in their library, by the AniList id one site knows first. That title also comes
   first in the search. **Create in Azilist** creates on the site of the card, after its own preview.
 - **A change made by hand on a card** (status, score, dates...) stays on that card's site, like for any other tracker.
-- **The same site can't be linked twice**, whatever its address (home IP, domain...): `GET /api/devices/me` gives the
+- **The same site can't be linked twice**, whatever its address (home IP, domain...): `GET /api/v1/devices/me` gives the
   site's own id (`instance_id`). An Azilist too old to give it is compared by address, and asked again when the app
   starts. If two linked addresses turn out to be one site, the second is turned off.
 
@@ -93,7 +93,7 @@ light novels and web novels. Komikku is kept to manga and comics, so the two app
 names, and reads its state into the app. A title that is not in your library there is skipped, never created or added.
 
 - **After logging in**, and with **Link the library now** (Settings → Tracking): every library novel not linked yet,
-  one at a time in the background. **Last run** keeps the result: how many were linked, not found and failed, with the
+  up to 200 in one request, in the background. **Last run** keeps the result: how many were linked, not found and failed, with the
   names of the last two. Novels already linked are skipped, so running it again goes on where it stopped.
 - **When a library novel is opened, or a chapter is read**: the novel is linked first if it was not. The setting is
   **Link novels already in Azilist by themselves**, on by default.
@@ -147,16 +147,17 @@ Azilist already has.
 
 ## What is synced
 
-| LNReader                                                | Azilist                                                                                                                                                                                                                                                     |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Finding a novel to link it                              | `POST /api/tracking/lookup` (read only)                                                                                                                                                                                                                     |
-| Reading a chapter / marking chapters read               | `POST /api/tracking/progress` with `media_id`, `chapter`, `status` and `only_forward: true`, plus the page of the chapter (when read in the reader), the page of the novel and the source's name. Azilist keeps the last page read as the title's shortcut. |
-| Chapters that waited                                    | `POST /api/tracking/progress/batch`: all of them in one request, each answered on its own                                                                                                                                                                   |
-| Edits in the tracking sheet                             | `POST /api/tracking/progress` with `only_forward: false` and only the fields you changed                                                                                                                                                                    |
-| Refresh, opening a novel, linking by hand               | `GET /api/tracking/entry/{media_id}`                                                                                                                                                                                                                        |
-| Remove, with "Also remove it from your Azilist library" | `DELETE /api/tracking/entry/{media_id}`: it leaves the library, the title stays in Azilist                                                                                                                                                                  |
-| Add from reading list                                   | `GET /api/tracking/reading/novels` (an LNReader or "any app" token only)                                                                                                                                                                                    |
-| Create in Azilist                                       | `POST /api/tracking/page/preview` (nothing saved), `/images` (the cover), `/page/create`                                                                                                                                                                    |
+Every address starts with `/api/v1`.
+
+| LNReader                                                         | Azilist                                                                                                                                                                                         |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chapters read, chapters marked read, edits in the tracking sheet | `POST /entries` `{"changes": [...]}`: everything that waits, in one request (500 at most), each change answered on its own. See [The waiting list](#the-waiting-list)                           |
+| Opening the app                                                  | `GET /entries?kinds=novel&changed_since=...`: every novel that changed since the last time, in one request. Once a day `with_ids` tells what was removed; once a week the library is read whole |
+| Finding novels to link them                                      | `POST /media/lookup` `{"titles": [...]}` (200 at most, read only)                                                                                                                               |
+| Refresh, linking by hand                                         | `GET /media/{media_id}/entry`                                                                                                                                                                   |
+| Remove, with "Also remove it from your Azilist library"          | `DELETE /media/{media_id}/entry`: it leaves the library, the title stays in Azilist                                                                                                             |
+| Add from reading list                                            | `GET /entries?kinds=novel&status=current`                                                                                                                                                       |
+| Create in Azilist                                                | `POST /pages/check?kind=series` (nothing saved), `/images` (the cover), `/pages/apply?kind=series`                                                                                              |
 
 - **Statuses**: reading → `current`, completed → `completed`, on hold → `paused`, dropped → `dropped`, plan to read →
   `planning`, re-reading → `repeating`.
@@ -164,15 +165,31 @@ Azilist already has.
 - **Paused**: when **Pause tracking from devices** is on in Azilist (Settings → Devices), every write is refused
   (HTTP 423). LNReader says so, and the chapters read wait until it is off.
 
+### The waiting list
+
+What changes here is shown at once, and kept on the device until Azilist took it: **one item per series**, with the
+furthest chapter read and the last value of each field changed by hand, each with its own time.
+
+- **It goes as one list**: when the reader or the app is left, 30 seconds after the last change, and when the app opens.
+  A site that gave no answer is tried again every minute while the app is open.
+- **An item leaves when its own result is good.** One that is refused stays in **Waiting to be sent** with the reason, and
+  holds none of the others back. What changes while the list is on its way stays for the next one.
+- **Chapters read never go back** (`only_forward`). **A change made by hand always counts**, going back too: it replaces
+  the chapters read before it, and opening the novel does not send those again. Of two changes of one field, the newest
+  wins (`made_at`), here or on another device. So an item goes as one change for each time in it.
+- **What waits wins** over what is read from Azilist.
+- **A title removed from your Azilist library** is unlinked here; one merged into another title is followed.
+
 ### When it happens (every tracker, not only Azilist)
 
 - **A chapter read** goes to every linked tracker that is behind; one that is ahead is never lowered. The number is the
   chapter's edition, else the one in its name, else its source's. Nothing is sent in incognito mode.
 - **Marking chapters read by hand** sends the furthest one, also for whole novels marked from the library. Setting:
   **Update progress when marked as read**.
-- **Opening a library novel** reads its entries again, marks the chapters you read elsewhere, and sends the chapters a
-  tracker is missing. Setting: **Auto sync progress from trackers**. An entry still in "plan to read" marks nothing,
-  and while a tracker is at 0 a chapter 0 (a prologue) stays unread until chapter 1 is read.
+- **Opening a library novel** marks the chapters you read elsewhere, and sends the chapters a tracker is missing. Its
+  entries are read again first; for Azilist, only when the library was last read more than 10 minutes ago. Setting:
+  **Auto sync progress from trackers**. An entry still in "plan to read" marks nothing, and while a tracker is at 0 a
+  chapter 0 (a prologue) stays unread until chapter 1 is read.
 - **A tracker that can't be reached** shows no error while you read. The update waits, one per novel and tracker, and
   goes out as soon as that tracker answers: it is tried when the app starts or comes back to the front, and every minute
   while it is open. A server that is down behind its proxy (HTTP 502 to 504) counts as one that can't be reached.
@@ -227,10 +244,13 @@ and your trackers, Azilist: linking novels):
   of comparing with `'Azit'`, `getAzitNames()` for the sites that are on (main first), and `getTrackerLabel(name)` for
   what is shown.
 - **Azilist's API**: `src/services/Trackers/azit.ts`; the creation: `azitCreate.ts`, and its cover: `azitCover.ts`. The server side is
-  `app/routers/tracking.py` in Azilist's backend.
+  `crates/api/src/routes/entries.rs` in Azilist's backend.
+- **Azilist's waiting list**: `azitWaiting.ts` holds the items and says what they become once sent; `azitSync.ts` sends them,
+  reads what changed on each site, and decides when. A site does one thing at a time (`inTurn`), so that an answer never
+  undoes a change sent after it was asked.
 - **What is sent when**, for every tracker: `trackSync.ts` is the way in (a chapter read, chapters marked by hand, an edit
   on the card, a novel opened) and exports what the screens use. Behind it: `sendUpdates.ts` sends, `waitingUpdates.ts`
-  keeps what could not be sent, `novelLinks.ts` links, refreshes and unlinks a novel, `chapterProgress.ts` compares the
+  keeps what the trackers other than Azilist could not receive, `novelLinks.ts` links, refreshes and unlinks a novel, `chapterProgress.ts` compares the
   chapters read here and there, `entryStatus.ts` picks the status, `novelPage.ts` finds the novel's page.
 - **The links and the tracking settings**, kept in MMKV: `trackLinks.ts`. Linking the library: `linkLibrary.ts`
   (background task `LINK_AZIT`). Reading lists: `readingList.ts`. All in `src/services/Trackers/`. What starts with the
@@ -269,6 +289,7 @@ Every change compared with LNReader, by area.
 
 ### Every tracker
 
+- **One waiting list for Azilist**, sent and read in very few requests, that keeps the time of each change.
 - **Offline queue**: what a tracker could not receive waits and goes out by itself, with the **Waiting to be sent**
   screen.
 - **Progress both ways**: opening a novel marks the chapters read elsewhere and sends the missing ones.

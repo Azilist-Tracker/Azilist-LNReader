@@ -15,6 +15,7 @@ import {
   type AzitAuthMeta,
   whoAmI,
 } from './azit';
+import { forgetLibrary } from './azitWaiting';
 import type { AuthenticationResult, AzitName, TrackerName } from './index';
 import { getAzitNames, isAzit, TRACKERS_KEY } from './trackLinks';
 
@@ -131,6 +132,7 @@ export const addSite = async (
   refuseTwice(auth.meta!);
   const name = nameFor(auth.meta!);
   saveLogins({ ...readLogins(), [name]: { name, auth } });
+  forgetLibrary(name);
   const { [name]: _linkedAgain, ...past } = readPast();
   setMMKVObject(PAST_SITES_KEY, past);
   MMKVStorage.set(ACTIVE_TRACKER_KEY, name);
@@ -237,6 +239,7 @@ export const changeSite = async (
         auth: { ...auth, meta: { ...logins[name].auth.meta, ...auth.meta } },
       },
     });
+    forgetLibrary(name);
   }
 };
 

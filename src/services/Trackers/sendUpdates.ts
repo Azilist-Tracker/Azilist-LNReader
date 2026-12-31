@@ -1,17 +1,19 @@
 /**
  * Sends updates to the trackers. What a tracker could not receive waits, and
- * goes out as soon as that tracker answers again.
+ * goes out as soon as that tracker answers again. For the Azilist sites,
+ * everything waits first and goes as one list (`azitSync.ts`).
  */
 import { getChapterNumbers } from '@database/queries/ChapterMarkQueries';
 import { getNovelById } from '@database/queries/NovelQueries';
 import { getTracker } from '@hooks/persisted/useTracker';
-import { getString } from '@i18n/translations';
 import { NovelStatus } from '@plugins/types';
 import { getTrackNumber } from '@utils/chapterEdition';
 import { toDateText } from '@utils/dateText';
 import { getErrorMessage } from '@utils/error';
 import { showToast } from '@utils/showToast';
 import { getTrackerLabel } from './azitSites';
+import { sendLater, sendToSites } from './azitSync';
+import { addRead, withWaitingChanges } from './azitWaiting';
 import { statusAfterReading } from './entryStatus';
 import type {
   AuthenticationResult,
@@ -25,11 +27,13 @@ import {
   getLink,
   getLinks,
   getTrackerAuths,
+  isAzit,
   isLinked,
   saveLink,
   type TrackLink,
 } from './trackLinks';
 import {
+  announceSent,
   failure,
   getWaiting,
   isOffline,
@@ -90,60 +94,18 @@ export const sendUpdate = async (
   update: WaitingUpdate,
   context: UpdateContext,
 ): Promise<void> => {
-  const { novelId, trackerName, payload, onlyForward } = update;
+  const { novelId, trackerName } = update;
   const auth = getTrackerAuths()[trackerName];
   const link = getLink(novelId, trackerName);
   if (!auth || !link) {
     return;
   }
   const tracker = getTracker(trackerName);
-  const entry = tracker.updateMany
-    ? // Azilist compares the progress itself, and changes only what it is given.
-      await tracker.updateUserListEntry(link.id, payload, auth, {
-        ...context,
-        onlyForward,
-      })
-    : await updateWholeEntry(tracker, link, update, auth, context);
+  const entry = await updateWholeEntry(tracker, link, update, auth, context);
   // The novel can have been unlinked while the tracker answered.
   if (isLinked(novelId, trackerName)) {
     saveLink(novelId, trackerName, { ...link, ...entry });
   }
-};
-
-/** Sends them in one request, each answered on its own. Resolves to how many were sent. */
-const sendTogether = async (
-  tracker: Tracker,
-  trackerName: TrackerName,
-  waiting: WaitingUpdate[],
-  auth: AuthenticationResult,
-): Promise<number> => {
-  let sent = 0;
-  try {
-    const answers = await tracker.updateMany!(
-      waiting.map(update => ({
-        id: getLink(update.novelId, trackerName)!.id,
-        payload: update.payload,
-        context: { title: update.title, onlyForward: update.onlyForward },
-      })),
-      auth,
-    );
-    answers.forEach((answer, index) => {
-      const update = waiting[index];
-      if (answer instanceof Error) {
-        recordFailure([update], answer);
-        return;
-      }
-      stopWaiting(update);
-      const link = getLink(update.novelId, trackerName);
-      if (link) {
-        saveLink(update.novelId, trackerName, { ...link, ...answer });
-      }
-      sent++;
-    });
-  } catch (error) {
-    recordFailure(waiting, error);
-  }
-  return sent;
 };
 
 /** Sends them in turn, up to the first that fails. Resolves to how many were sent. */
@@ -165,18 +127,6 @@ const sendOneByOne = async (waiting: WaitingUpdate[]): Promise<number> => {
 /** The trackers whose waiting updates are going out right now. */
 const sending = new Set<TrackerName>();
 
-const announceSent = (trackerName: TrackerName, count: number) => {
-  if (count > 0) {
-    showToast(
-      getString(
-        count === 1
-          ? 'trackingScreen.waiting.sentOne'
-          : 'trackingScreen.waiting.sent',
-        { count, name: getTrackerLabel(trackerName) },
-      ),
-    );
-  }
-};
 /**
  * Sends everything waiting for a tracker; stops when it does not answer (the
  * rest stays). One tracker being down never holds the others back. Resolves to
@@ -204,11 +154,7 @@ export const flushWaiting = async (
       }
       return true;
     });
-    const tracker = getTracker(trackerName);
-    sent +=
-      tracker.updateMany && waiting.length
-        ? await sendTogether(tracker, trackerName, waiting, auth)
-        : await sendOneByOne(waiting);
+    sent += await sendOneByOne(waiting);
   } finally {
     sending.delete(trackerName);
   }
@@ -216,11 +162,24 @@ export const flushWaiting = async (
   return sent;
 };
 
-/** "Retry now", and when the app starts or comes back. */
-export const flushAllWaiting = async (): Promise<number> => {
-  const names = new Set(getWaiting().map(update => update.trackerName));
+/** The trackers other than Azilist, when the app starts or comes back. */
+export const flushOthersWaiting = async (): Promise<number> => {
+  const names = new Set(
+    getWaiting()
+      .map(update => update.trackerName)
+      .filter(name => !isAzit(name)),
+  );
   const sent = await Promise.all([...names].map(name => flushWaiting(name)));
   return sent.reduce((total, count) => total + count, 0);
+};
+
+/** "Retry now": everything, for every tracker. */
+export const flushAllWaiting = async (): Promise<number> => {
+  const [others, sites] = await Promise.all([
+    flushOthersWaiting(),
+    sendToSites(),
+  ]);
+  return others + sites;
 };
 
 /** A tracker answered: what waited for it goes out too. */
@@ -270,19 +229,35 @@ export const sendChapterRead = async (
   await Promise.all(
     behind.map(async ({ trackerName, link }) => {
       const status = statusAfterReading(link, chapter, finishedTotal);
+      const payload = {
+        progress: chapter,
+        status,
+        ...(status === 'COMPLETED' &&
+        link.status !== 'COMPLETED' &&
+        !link.finishedOn
+          ? { finishedOn: toDateText(new Date()) }
+          : {}),
+      };
+      if (isAzit(trackerName)) {
+        // It can have changed, or been unlinked, since it was read above.
+        const current = getLink(novelId, trackerName);
+        if (current) {
+          const { title, ...pages } = context;
+          addRead({ site: trackerName, novelId, title }, payload, pages);
+          saveLink(
+            novelId,
+            trackerName,
+            withWaitingChanges(trackerName, current),
+          );
+          sendLater();
+        }
+        return;
+      }
       const update = withWaiting({
         novelId,
         trackerName,
         title: context.title,
-        payload: {
-          progress: chapter,
-          status,
-          ...(status === 'COMPLETED' &&
-          link.status !== 'COMPLETED' &&
-          !link.finishedOn
-            ? { finishedOn: toDateText(new Date()) }
-            : {}),
-        },
+        payload,
         onlyForward: true,
         at: Date.now(),
       });
